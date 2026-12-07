@@ -1,0 +1,2577 @@
+@*بابت ورود و خروجی کابران*@
+@inject Microsoft.AspNetCore.Identity.SignInManager<HamiranTS.Areas.Identity.Data.ApplicationUser> SignInManager
+@*برای مدیریت ورودی ها و اطلاعات کاربران*@
+@inject Microsoft.AspNetCore.Identity.UserManager<HamiranTS.Areas.Identity.Data.ApplicationUser> UserManager
+@*برای تبدیل تاریخ هامون شمسی به میلادی و برعکس*@
+@inject HamiranTS.Classes.ConvertDate convertDate
+@*برای تبدیل عدد انگلیسی به عدد فارسی*@
+@inject HamiranTS.Classes.ConvertNumber ConvertNumber
+@* وارد کردن فضای نام برای استفاده از کلاس‌ها و مدل‌های Paging فضای نامی مربوط به namespace  مربوط به کتابخونه paging تا بتونه از کلاس ها و متدهای painglist  داخل ویو استفاده کنیم*@
+@using ReflectionIT.Mvc.Paging
+@*تگ هلپرهای مربوط به این کتابخونه را فعال کن تا بتونیم از تگ هلپرهای مخصوص صفحه بندی استفاده کنی فعال کردن تگ‌هلپرهای صفحه‌بندی در Razor *@
+@addTagHelper*,ReflectionIT.Mvc.Paging
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{//عنوان صفحه
+    ViewData["Title"] = "Index";
+    //بخش اشتراکی ویو
+    Layout = "~/Views/Shared/_Admin.cshtml";
+    // لیست کامل مسیر ناوبری، از ریشه (صفحه اصلی سامانه) تا صفحه فعلی
+    List<(string name, string url)> breadcrumbSegments = new List<(string name, string url)>
+{
+("صفحه اصلی سامانه", "/Admin/MainPage"), // اصلی
+
+("منابع انسانی", "/HR/HRSystem/HR_Main_Page"), // فرعی 1.
+("صحبت ها و تماس ها با روانشناس", "/HR/All_Comunicate_With_Therapist/Index"), // فرعی 2
+};
+    ViewData["BreadcrumbSegments"] = breadcrumbSegments;
+}
+<style>
+    body {/*بدنه*/
+        /*کاربر نمی تونه صفحه رو بالا و پایین اسکرول کند*/
+        /*اگر محتوای صفحه بلند باشد بخش های پایین صفحه قابل مشاهده نخواهد بود */
+        /*بابت باکس متنی و قرار گیری محتوا در سطر زیاد شدنشه اینکه اسکرول بزارم یا نه از خط بزنه بیرون ...*/
+        overflow-y:hidden;
+    }
+
+    tr {/*سطر یک جدول*/
+        cursor: pointer;/*شبیه دست بشه*/
+        transition: all .25s ease-in-out/*شروع و پایان انیمیشن آرام تر باشه به مدت 25 ثانیه رنگ و پس زمینه سایه و اندازه تغییرش*/
+    }
+
+    .selected {/*پس زمینه موردی که انتخاب شد */
+        background-color: yellow !important;/*important این یعنی اولویتش بیشتر رنگ اینجا رو باید اعمال کنی*/
+        font-weight: bold;
+        color: #000;
+    }
+
+    .fixHeader {
+        overflow-y: auto;
+        overflow-x: auto;
+        box-shadow: 5px 5px 10px 1px #808080 !important;
+    }
+
+        .fixHeader thead {/*برای سربرگ جدوله*/
+            position: sticky;/*بعد رسیدن به یک نقطه میچسبه*/
+            top: -10px;/*تعیین اینکه عنصر کجا باید ثابت بشه */
+            z-index: 10;/*اولویت قرار گیری این عنصر*/
+        }
+
+
+        .fixHeader tbody { /* تنظیم موقعیت tbody برای جلوگیری از تداخل با thead چسبنده */
+            position: relative; /* قرارگیری طبیعی، اما قابل لایه‌بندی */
+            z-index: 0; /* قرار گرفتن زیر thead با z-index بالاتر */
+        }
+        /*رنگ باکس اون عنوانها که توش میایم فیلتر انجام میدیم */
+    .select2-container .select2-selection--single {
+        height: 30px !important;
+        border-radius: .5em !important;
+        border: 1px solid #ced4da !important;
+        box-shadow: 1px 5px 10px #96b6f2;
+        color: #777 !important;
+    }
+
+    .swal-wide {
+        border-radius: 1.5em;
+        box-shadow: 5px 5px 150px #f08f8f;
+        border: 2px solid rgba(68,68,68,.2);
+        border-color: black;
+        border-width: 5px;
+        color: black;
+        width: 300px;
+    }
+
+    .swal-wide2 {
+        border-radius: 1.5em;
+        box-shadow: 5px 5px 150px #9af972;
+        border: 2px solid rgba(68,68,68,.2);
+        border-color: black;
+        border-width: 5px;
+        color: black;
+    }
+
+    .swal-wide3 {
+        border-radius: 1.5em;
+        box-shadow: 5px 5px 150px #f08f8f;
+        border: 2px solid rgba(68,68,68,.2);
+        border-color: black;
+        border-width: 5px;
+        color: black;
+        width: 500px;
+    }
+    /*فاصله داخلی سلول های جدول و سرستون*/
+    .table td {
+        padding: 2px;
+    }
+
+    .table th {
+        padding: 2px;
+    }
+    /******/
+    /*عرض نوار عمودی اسکرول*/
+    ::-webkit-scrollbar {
+        width: 22px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: #f1f1f1;/*رنگ مسیر اسکرول ما توی صفحه هم عمودی هم افقی*/
+        border-radius: 6px; /*گوشه هاش گرد*/
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: #999;/*رنگ اسکرول*/
+        border-radius: 6px;/*گردیش*/
+        border: 2px solid #f1f1f1;/*دور تا دور اسکرول عمودی و افقی ما*/
+    }
+
+    #myModal .modal-dialog {
+        overflow: hidden;
+    }
+
+    #myModal .modal-body {
+        max-height: 78vh;
+        overflow-y: auto;
+    }
+</style>
+<style>
+    #test {/*کل جدول*/
+        table-layout:fixed;
+        width: auto;
+        min-width: 100%;
+    }
+
+        #test th, #test td {/*سرستون ها و سلول های جدول*/
+            overflow: hidden;
+            white-space: nowrap;
+        }
+
+        #test thead th {/*سرستون های داخل thead*/
+            position: relative;
+        }
+
+            #test thead th .resizer {/*دستگیره ی داخل سرستون همین که میای با موس فاصله بین ستون رو درست میکنی بزرگ یا کوچیک اونه*/
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 6px;
+                height: 100%;
+                cursor: col-resize;
+                user-select: none;
+            }
+
+                #test thead th .resizer:hover { /*همان دستگیره هنگام قرار گرفتن ماوس روی آن*/
+                    background: rgba(0,0,0,0.1);
+                }
+</style>
+<style>
+    #test th.drag-over {
+        outline: 2px dashed #6aa9ff;
+    }
+
+    #test th.draggable {
+        cursor: move;
+        user-select: none;
+    }
+</style>
+<style>
+    #test td.col-longtext,
+    #test th.col-longtext {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        text-align: right;
+    }
+
+    .fixHeader thead th {
+        border-left: 1px solid rgba(255, 255, 255, 0.7);
+        text-align: center;
+        font-weight: 600;
+        color: #2c3e50;
+    }
+
+    .multiselect {
+        width: 200px;
+    }
+
+    .selectBox {
+        position: relative;
+    }
+
+        .selectBox select {
+            width: 100%;
+            font-weight: bold;
+        }
+
+    .overSelect {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 0;
+    }
+
+    #checkboxes {
+        position: absolute;
+        display: none;
+        border: 1px #dadada solid;
+        background-color: #ffffff;
+        color: #000000;
+        z-index: 9999;
+        max-height: 200px;
+        overflow-y: auto;
+        margin-top: 2px;
+    }
+
+        #checkboxes label {
+            display: block;
+        }
+
+            #checkboxes label:hover {
+                background-color: #1e90ff;
+            }
+</style>
+<style>
+    .inf {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 10px;
+        background: linear-gradient(to bottom, #d1e5fe, #f8fbff);
+        border: 1px solid #c2d4ee;
+        border-radius: 6px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+
+    .rdiv {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        position: relative;
+        overflow: visible;
+    }
+
+    .ldiv {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+    }
+
+    .mdiv {
+        flex: 1;
+    }
+
+    .multiselect {
+        position: relative;
+        z-index: 1000;
+    }
+
+    .selectBox select {
+        height: 28px;
+        font-size: 12px;
+        border-radius: 4px;
+        border: 1px solid #b5cde8;
+        background-color: #fff;
+        padding: 0 4px;
+    }
+
+    #checkboxes {
+        position: absolute;
+        top: calc(100% + 2px);
+        right: 0;
+        display: none;
+        border: 1px solid #b5cde8;
+        background-color: #fff;
+        z-index: 9999;
+        max-height: 220px;
+        overflow-y: auto;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        border-radius: 4px;
+    }
+
+    .selectBox select {
+        pointer-events: none;
+        background: transparent;
+        cursor: pointer;
+    }
+</style>
+<style>
+    .th-wrap {
+        position: relative;
+        display: inline-flex;
+        flex-direction: row-reverse;
+        align-items: center;
+        padding-left: 18px;
+        white-space: nowrap;
+    }
+
+    .sort-arrows {
+        font-size: 14px;
+        margin-right: 4px;
+        color: #007bff;
+        pointer-events: none;
+    }
+</style>
+<style>
+    .filter-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 500px;
+    }
+
+        .filter-row select,
+        .filter-row input {
+            height: 32px;
+            font-size: 12px;
+        }
+
+        .filter-row .select2-container {
+            width: 150px !important;
+        }
+
+        .filter-row .select2-selection--single {
+            width: 150px !important;
+            min-width: 150px !important;
+            box-sizing: border-box;
+        }
+
+    .slcOperators {
+        width: 150px;
+    }
+
+    .inpSearch {
+        width: 150px;
+    }
+
+    #expression td {
+        vertical-align: top;
+    }
+
+    .sub-btn {
+        margin-top: 4px;
+        z-index: 20;
+        position: relative;
+        width: 45px;
+    }
+</style>
+<style>
+    .adv-filter-row .select2-container {
+        width: 150px !important;
+    }
+
+    .adv-filter-row .select2-selection--single {
+        height: 30px !important;
+    }
+
+    .adv-filter-row .select2-selection__rendered {
+        line-height: 30px !important;
+    }
+
+    .adv-filter-row .select2-selection__arrow {
+        height: 30px !important;
+    }
+
+    /*.select2-dropdown {
+        width: auto !important;
+    }*/
+
+    .select2-results__options {
+        max-height: 256px !important;
+        overflow-y: auto !important;
+    }
+
+    .adv-filter-row {
+        min-width: 150px;
+    }
+
+        .adv-filter-row .select2-container {
+            width: 150px !important;
+            min-width: 150px !important;
+        }
+
+    .select2-container--default .select2-selection--single {
+        height: 30px;
+    }
+
+    /*.select2-dropdown {
+        min-width: 150px !important;
+    }*/
+
+    .adv-filter-row .slcOperators {
+        height: 30px;
+        line-height: 30px;
+        font-size: 12px;
+        padding: 0 6px;
+        box-sizing: border-box;
+        direction: rtl;
+    }
+
+        .adv-filter-row .slcOperators option {
+            line-height: 30px;
+        }
+
+    .adv-filter-row .inpSearch {
+        height: 30px;
+        line-height: 30px;
+        font-size: 12px;
+    }
+
+    #AdSearchWrapper {
+        max-height: 100px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding-right: 6px;
+        margin-bottom: 6px;
+        border-radius: 6px;
+    }
+
+        #AdSearchWrapper::-webkit-scrollbar {
+            width: 14px;
+        }
+
+        #AdSearchWrapper::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 6px;
+        }
+
+        #AdSearchWrapper::-webkit-scrollbar-thumb {
+            background: #999;
+            border-radius: 6px;
+            border: 2px solid #f1f1f1;
+        }
+</style>
+<style>
+    .sort-arrows {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        position: relative;
+        pointer-events: none;
+    }
+
+        .sort-arrows.sort-asc::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 2px;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-bottom: 6px solid #4a6cf7;
+        }
+
+        .sort-arrows.sort-desc::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 2px;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid #4a6cf7;
+        }
+</style>
+<style>
+    .col-ellipsis {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: zoom-in;
+        position: relative;
+        max-width: 300px; /* محدودیت عرض سلول */
+    }
+
+        /* حالت باز شده دابل‌کلیک */
+        .col-ellipsis.expanded {
+            white-space: normal !important;
+            word-break: break-word;
+            overflow: hidden; /* مهم: زیر هدر باقی بمونه */
+            text-overflow: clip !important;
+            text-align: right;
+            cursor: zoom-out;
+            max-width: none; /* عرض کامل سلول */
+            overflow-wrap: anywhere;
+        }
+
+    /* برای UX بهتر */
+    #test td.col-ellipsis {
+        transition: all 0.2s ease;
+    }
+</style>
+<style>
+    #test tbody td {
+        color: #000 !important;
+    }
+</style>
+<style>
+    .status-cell {
+        cursor: pointer;
+        font-weight: 600;
+        transition: all .2s ease;
+        position: relative;
+    }
+
+        .status-cell:hover {
+            box-shadow: inset 0 0 0 2px #0d6efd;
+        }
+
+        .status-cell::after {
+            content: "✎";
+            position: absolute;
+            left: 5px;
+            top: 3px;
+            font-size: 11px;
+            opacity: .5;
+        }
+</style>
+<style>
+    /* 1 - ثبت اولیه */
+    .status-cell[data-status="1"] {
+        background: #DCEBFA !important;
+        color: #DCEBFA;
+    }
+
+    /* 2 - در حال بررسی */
+    .status-cell[data-status="2"] {
+        background: #FFF0C2 !important;
+        color: #FFF0C2;
+    }
+
+    /* 3 - انجام شد */
+    .status-cell[data-status="3"] {
+        background: #D5F0DF !important;
+        color: #D5F0DF;
+    }
+</style>
+<style>
+
+    #tablemainProtestInfo td {
+        padding: 4px 5px;
+        vertical-align: middle;
+    }
+
+    #tablemainProtestInfo tr:nth-child(2) td {
+        padding-top: 18px;
+    }
+</style>
+<style>
+    /* =========================================
+    Operations Column
+    ========================================= */
+
+    #test th.operations-column,
+    #test td.operations-column {
+        min-width: 150px;
+        width: 150px;
+        margin: 0 !important;
+        border-left: 1px solid transparent !important;
+        transition: box-shadow 180ms cubic-bezier(.2, .8, .2, 1), border-color 180ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+
+    /* حالت sticky */
+    #test.operations-sticky th.operations-column,
+    #test.operations-sticky td.operations-column {
+        position: sticky !important;
+        left: -1px !important;
+        border-left-color: #d6dde5 !important;
+        box-shadow: 4px 0 8px -4px rgba(0, 0, 0, 0.22);
+    }
+
+
+    /* هدر اصلی عملیات */
+    #test.operations-sticky thead tr:first-child
+    th.operations-column {
+        z-index: 30;
+        background: linear-gradient( to bottom, #d1e5fe, #FFFFFF ) !important;
+    }
+
+
+    /* قسمت سرچ زیر عملیات
+    دقیقاً رنگ قبلی خودش */
+    #test.operations-sticky thead tr:nth-child(2)
+    th.operations-column {
+        z-index: 29;
+        background: #d1e5fe !important;
+        background-image: none !important;
+    }
+
+
+    /* بدنه عملیات */
+    #test.operations-sticky tbody
+    td.operations-column {
+        z-index: 6;
+        background-color: #faf5f5 !important;
+    }
+
+    .fixHeader {
+        padding-left: 0 !important;
+    }
+</style>
+
+<style>
+    /* ستون عملیات */
+    .action-cell {
+        position: relative;
+        overflow: visible !important;
+    }
+
+    /* نگهدارنده */
+    .customer-action-menu {
+        position: relative;
+        display: inline-block;
+    }
+
+    /* دکمه سه نقطه */
+    .customer-action-toggle {
+        width: 34px;
+        height: 30px;
+        padding: 0;
+        border: 1px solid #e1e5ea;
+        border-radius: 6px;
+        background: #fff;
+        color: #6f7d8c;
+        cursor: pointer;
+        font-size: 15px;
+        transition: all 0.2s ease;
+        outline: none !important;
+    }
+
+        .customer-action-toggle:hover {
+            background: #f5f8fb;
+            border-color: #6fadda;
+            color: #3e8bc4;
+        }
+
+    /* پاپ آپ */
+    .customer-action-popup {
+        display: none;
+        /*position: absolute;*/
+        position: fixed;
+        /*z-index: 999;*/
+        z-index: 100000;
+        /*top: 36px;*/
+        /*left: 0;*/
+        width: 260px;
+        max-height: calc(100vh - 20px);
+        background: #fff;
+        border: 1px solid #e4e8ec;
+        border-radius: 9px;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.08), 0 15px 35px rgba(0,0,0,0.08);
+        padding: 6px;
+        direction: rtl;
+        text-align: right;
+    }
+
+        /* نمایش پاپ آپ */
+        .customer-action-popup.show {
+            display: block;
+        }
+
+    /* عنوان */
+    .action-popup-title {
+        padding: 8px 10px 10px 10px;
+        font-size: 12px;
+        font-weight: bold;
+        color: #8a949e;
+        border-bottom: 1px solid #f0f1f3;
+        margin-bottom: 4px;
+    }
+
+    /* آیتم‌ها */
+    .customer-action-popup > a {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: 8px 9px;
+        text-decoration: none !important;
+        color: #3d4650 !important;
+        font-size: 12px;
+        border-radius: 6px;
+        transition: background 0.15s ease;
+    }
+
+        /* hover */
+        .customer-action-popup > a:hover {
+            background: #f4f8fb;
+            color: #2979b8 !important;
+        }
+
+    /* محل آیکن */
+    .action-popup-icon {
+        width: 27px;
+        min-width: 27px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-left: 7px;
+        color: #6fadda;
+        font-size: 13px;
+    }
+
+        /* تصویر LRFM */
+        .action-popup-icon img {
+            width: 19px;
+            height: 19px;
+            object-fit: contain;
+        }
+
+    /* خط جداکننده */
+    .action-popup-separator {
+        height: 1px;
+        background: #eeeeee;
+        margin: 5px 7px;
+    }
+</style>
+
+
+<div class="col-md-12 ">
+    <form asp-controller="All_Comunicate_With_Therapist" asp-area="HR" id="form_All_Comunicate_With_Therapist">
+        <div class="row ">
+            <div class="col-md-12">
+                <div class="card form-control" style="margin-top:-25px;">
+                    <div class="card-header bg-info form-control text-center text-dark" style="height:40px;margin-top:0px;">
+                        <div style="margin-top:-16px;">
+                            <b><label class="float-right" style="margin-top:5px;font-size:16px;">    لیست تماسها و صحبتها با روانشناس   </label></b>
+                            @*<a href="/Adver/MainPage/Index" class="btn btn-info btn-icon float-left" style="margin-top:5px;">
+                                    بازگشت    <i class=" fa fa-arrow-left"></i>
+                                </a>*@
+
+                            <a style=" height:30px;font-size:12px;margin-top:4px;margin-left:5px;" onclick="Add_All_Communicate_Whith_Therapist()" class="btn btn-info float-left text-white"><i class=" fa fa-plus"></i> ثبت </a>
+                            <button class="btn btn-info float-left text-white" type="submit" asp-action="Export" style="height:30px;margin-top:4px;margin-left:10px;font-size:12px;">
+                                خروجی اکسل    
+                                <i style="font-size:16px;" title="خروجی اکسل" class="fa fa-file-excel text-white"></i>
+                            </button>
+                            <input type="hidden" id="Form_Code" value="@ViewBag.Form_Code" />
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div id="AdSearchWrapper">
+                            <div id="AdSearch"
+                                 style="display:@((TempData["IsAdvancedSearch"]?.ToString() == "1") ? "block" : "none");">
+                                <table class="expression" id="expression">
+                                    <tbody>
+                                        <tr>
+                                            <td>
+                                                <a class="form-control">
+                                                    <img class="add" src="/images/add.png"
+                                                         style="width:22px;height:22px;cursor:pointer;">
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div style="margin-top:5px; margin-bottom:10px;">
+                                    <a class="btn btn-default" onclick="filter(event);" title="جستجو">
+                                        <i class="fa fa-search-plus" style="font-size:20px;"></i>
+                                    </a>
+                                    <a class="btn btn-default" onclick="clearFilters();" title="پاک کردن">
+                                        <i class="fa fa-search-minus" style="font-size:20px;"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-control" style="margin-bottom:5px;">
+                            <div class="inf">
+                                <div class="rdiv">
+                                    <div class="multiselect">
+                                        <div class="selectBox">
+                                            <select>
+                                                <option>ستونها</option>
+                                            </select>
+                                            <div class="overSelect"></div>
+                                        </div>
+                                        <div id="checkboxes">
+                                        </div>
+                                    </div>
+                                </div>
+                                @{
+                                    int current = ViewBag.listofrecord.CurrentPage;
+                                    int total = ViewBag.query_page_count;
+                                    int prev = current > 1 ? current - 1 : 1;
+                                    int next = current < total ? current + 1 : total;
+                                    var sortExpr = TempData["sortExpression"]?.ToString()
+                                    ?? Context.Request.Query["sortExpression"].ToString();
+                                    var baseParams = new Dictionary<string, string> {
+                                                                                                                                              { "row", TempData["row"]?.ToString() },
+                                                                                                                                              { "sortExpression", sortExpr },
+                                                                                                                                              { "ACWT_Id", TempData["ACWT_Id"]?.ToString() },
+                                                                                                                                              { "ACWT_Communicate_Type", TempData["ACWT_Communicate_Type"]?.ToString() },
+                                                                                                                                              { "ACWT_Part_Name", TempData["ACWT_Part_Name"]?.ToString() },
+                                                                                                                                              { "ACWT_Title", TempData["ACWT_Title"]?.ToString() },
+                                                                                                                                              { "ACWT_Desc", TempData["ACWT_Desc"]?.ToString() },
+                                                                                                                                              { "ACWT_Action_Taken", TempData["ACWT_Action_Taken"]?.ToString() },
+                                                                                                                                              { "ACWT_HR_Answer", TempData["ACWT_HR_Answer"]?.ToString() },
+                                                                                                                                              { "ACWT_Security", TempData["ACWT_Security"]?.ToString() },
+                                                                                                                                              { "ACWT_Managment_Note", TempData["ACWT_Managment_Note"]?.ToString() },
+                                                                                                                                              { "ACWT_Creator_FullName", TempData["ACWT_Creator_FullName"]?.ToString() },
+                                                                                                                                              { "ACWT_Contact_FullName", TempData["ACWT_Contact_FullName"]?.ToString() },
+                                                                                                                                              { "ACWT_Status", TempData["ACWT_Status"]?.ToString() },
+                                                                                                                                              { "PublishDate", TempData["PublishDate"]?.ToString() },
+                                                                                                                                              { "PublishDate_2", TempData["PublishDate_2"]?.ToString() },
+                                                                                                                                              { "AdvSearchJson", TempData["AdvSearchJson"]?.ToString() }
+                                                                                                                                          };
+                                }
+                                <div class="mdiv" style="visibility:visible;text-align:center;">
+                                    <span>
+                                        <a asp-controller="All_Comunicate_With_Therapist" asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams) { { "page", "1" } })">
+                                            <input type="button" value="" class="pgInp firstPage" title="اولین صفحه">
+                                        </a>
+                                    </span>
+                                    <span>
+                                        <a asp-controller="All_Comunicate_With_Therapist" asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams) { { "page", prev.ToString() } })">
+                                            <input type="button" value="" class="pgInp previousPage" title="صفحه قبلی">
+                                        </a>
+                                    </span>
+
+                                    <span class="nbpg"> صفحه </span>
+                                    <select class="pgSlc" id="thispage" name="pageSelect">
+                                        @for (int k = 1; k <= total; k++)
+                                        {
+                                            <option value="@k" selected="@(k == current ? "selected" : null)">
+                                                @k
+                                            </option>
+                                        }
+                                    </select>
+
+                                    <span class="nbpg"> از </span>
+                                    <span class="nbpg">@total</span>
+                                    <span>
+                                        <a asp-controller="All_Comunicate_With_Therapist" asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams) { { "page", next.ToString() } })">
+                                            <input type="button" value="" class="pgInp nextPage" title="صفحه بعدی">
+                                        </a>
+                                    </span>
+                                    <span>
+                                        <a asp-controller="All_Comunicate_With_Therapist" asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams) { { "page", total.ToString() } })">
+                                            <input type="button" value="" class="pgInp lastPage" title="آخرین صفحه">
+                                        </a>
+                                    </span>
+                                </div>
+                                <div class="ldiv">
+                                </div>
+                            </div>
+                        </div>
+
+
+
+                        <div class="form-control fixHeader" style="margin-bottom:5px; font-size:12px; height:60vh;">
+                            <table id="test" data-table-key="HR-All_Comunicate_With_Therapist" class="table">
+                                <thead style="background-color:#d1e5fe; border-color:#fdfdfd #a4bed4 #a4bed4 #fdfdfd;border-width:1px;border-style:solid;">
+                                    <tr style="background-image: linear-gradient(to bottom, #d1e5fe, #FFFFFF);">
+                                        <th class="text-center" style="vertical-align:middle; width:1.5%;"></th>
+                                        <th class="text-center" style="vertical-align:middle;width:10%;" data-type="number" data-filterable="false">ردیف</th>
+                                        <th class="text-center" data-sort="ACWT_Id" style="vertical-align:middle;width:10%;" data-type="number" data-filterable="true">شناسه</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Creator_FullName" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">ثبت کننده</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Created_Date" style="vertical-align:middle;width:15%;" data-type="date" data-filterable="true">تاریخ ثبت</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Part_Name" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">نام واحد</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Contact_FullName" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">نام تماس گیرنده</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Title" style="vertical-align:middle;width:16%;" data-type="string" data-filterable="true"> موضوع</th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Desc" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">توضیحات </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Action_Taken" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">اقدامات انجام شده </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_HR_Answer" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">پاسخ منابع انسانی </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Managment_Note" style="vertical-align:middle;width:15%;" data-type="string" data-filterable="true">نظر مدیریت </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Communicate_Type" style="vertical-align:middle;width:15%;" data-type="select" data-filterable="true">نوع گفتگو </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Security" style="vertical-align:middle;width:15%;" data-type="select" data-filterable="true">عادی/ محرمانه </th>
+                                        <th class="text-center col-longtext" data-sort="ACWT_Status" style="vertical-align:middle;width:15%;" data-type="select" data-filterable="true">وضعیت </th>
+                                        <th class="text-center operations-column" style="vertical-align:middle;width:15%; " data-type="string" data-filterable="false">عملیات</th>
+                                    </tr>
+                                    <tr>
+                                        <th class="text-center" style="vertical-align:middle;">@*<a onclick="btnSelect()" class="btn btn-outline-primary" style="margin-right:0px; height:30px;margin-top:4px;font-size:8px;"><i class="fa fa-edit"></i> </a>*@</th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><button id="targetSubmitButton" type="submit" asp-action="Index" class="btn btn-outline-primary" style="height:30px;margin-top:4px;font-size:10px;"><i class="fa fa-search"></i></button></th>
+                                        <th class="text-center" style="font-size:12px; vertical-align:middle;"><input id="ACWT_Id" name="ACWT_Id" value="@TempData["ACWT_Id"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:12px; vertical-align:middle;"><input id="ACWT_Creator_FullName" name="ACWT_Creator_FullName" value="@TempData["ACWT_Creator_FullName"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;">
+                                            <div style="margin:0px;"><input name="PublishDate" class="form-control text-center" value="@TempData["PublishDate"]?.ToString()" id="PublishDate" style="direction:ltr;font-size:12px; height:35px;margin-top:0px; margin:0px;" placeholder="از تاریخ" /></div>
+                                            <br />
+                                            <div style="margin-top:-15px;"><input name="PublishDate_2" value="@TempData["PublishDate_2"]?.ToString()" class="form-control text-center" id="PublishDate2" style="direction:ltr;font-size:12px; height:35px; " placeholder="تا تاریخ" /></div>
+                                        </th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Part_Name" name="ACWT_Part_Name" value="@TempData["ACWT_Part_Name"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Contact_FullName" name="ACWT_Contact_FullName" value="@TempData["ACWT_Contact_FullName"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Title" name="ACWT_Title" value="@TempData["ACWT_Title"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Desc" name="ACWT_Desc" value="@TempData["ACWT_Desc"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Action_Taken" name="ACWT_Action_Taken" value="@TempData["ACWT_Action_Taken"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_HR_Answer" name="ACWT_HR_Answer" value="@TempData["ACWT_HR_Answer"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;"><input id="ACWT_Managment_Note" name="ACWT_Managment_Note" value="@TempData["ACWT_Managment_Note"]?.ToString()" class="form-control" type="text" style="font-size:12px;"></th>
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;">
+                                            <select class="select2 js-states form-control restore-select" id="ACWT_Communicate_Type" value="@TempData["ACWT_Communicate_Type"]?.ToString()" name="ACWT_Communicate_Type">
+                                                <option value="-1">همه موارد</option>
+                                                <option value="0">حضوری</option>
+                                                <option value="1">تلفنی</option>
+                                                <option value="2">ارسال پیام</option>
+                                            </select>
+                                        </th>
+
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;">
+                                            <select class="select2 js-states form-control restore-select" id="ACWT_Security" value="@TempData["ACWT_Security"]?.ToString()" name="ACWT_Security">
+                                                <option value="-1">همه موارد</option>
+                                                <option value="0">عادی</option>
+                                                <option value="1">محرمانه</option>
+                                            </select>
+                                        </th>
+
+                                        <th class="text-center" style="font-size:10px; vertical-align:middle;">
+                                            <select class="select2 js-states form-control restore-select" id="ACWT_Status" value="@TempData["ACWT_Status"]?.ToString()" name="ACWT_Status">
+                                                <option value="-1">همه موارد</option>
+                                                <option value="1">ثبت اولیه</option>
+                                                <option value="2">در حال بررسی</option>
+                                                <option value="3">انجام شد</option>
+                                            </select>
+                                        </th>
+
+                                        <th class="text-center operations-column" style="font-size:10px; vertical-align:middle;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tablemainbody">
+                                    @{int i = ((ViewBag.listofrecord.CurrentPage - 1) * 50) + 1;}
+                                    @foreach (var item in @ViewBag.listofrecord.pagginglists)
+                                    {
+                                        <tr style="background-color:#faf5f5;">
+                                            <td class="text-center" style="vertical-align:middle;"><input type="checkbox" class="isselected" /></td>
+                                            <td class="text-center" style="vertical-align:middle;">@i</td>
+                                            <td class="text-center" style="vertical-align:middle;">@item.ACWT_Id</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Creator_FullName</td>
+                                            @if ((item.ACWT_Created_Date != null))
+                                            {
+                                                <td class="text-center" style="vertical-align:middle;">
+                                                    @convertDate.ConvertMiladiToShamsi((DateTime)item.ACWT_Created_Date, "yyyy/MM/dd") <br />
+                                                    @convertDate.ConvertMiladiToShamsi((DateTime)item.ACWT_Created_Date, " HH:mm:ss")
+                                                </td>
+                                            }
+                                            else
+                                            {
+                                                <td class="text-center" style="vertical-align:middle;"> --- </td>
+                                            }
+                                            <td class="text-center col-longtext" style="vertical-align:middle;">@item.ACWT_Part_Name</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Contact_FullName</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Title</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Desc</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Action_Taken</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_HR_Answer</td>
+                                            <td class="text-center col-ellipsis" style="vertical-align:middle;">@item.ACWT_Managment_Note</td>
+                                            @if (item.ACWT_Communicate_Type == 0)
+                                            {
+                                                <td class="text-center col-longtext" style="vertical-align:middle; font-family:Tahoma; color:black;">حضوری</td>
+                                            }
+                                            else if (item.ACWT_Communicate_Type == 1)
+                                            {
+                                                <td class="text-center col-longtext" style="vertical-align:middle; font-family:Tahoma; color:black;">تلفنی</td>
+                                            }
+                                            else if (item.ACWT_Communicate_Type == 2)
+                                            {
+                                                <td class="text-center col-longtext" style="vertical-align:middle; font-family:Tahoma; color:black;">ارسال پیام</td>
+                                            }
+
+
+                                            @if (item.ACWT_Security == false)
+                                            {
+                                                <td class="text-center col-longtext table-success" style="vertical-align:middle; font-family:Tahoma; color:black; background-color:#E5E7EB;">عادی</td>
+                                            }
+                                            else if (item.ACWT_Security == true)
+                                            {
+                                                <td class="text-center col-longtext table-danger" style="vertical-align:middle; font-family:Tahoma; color:black; background-color:#F8D7DA;">محرمانه</td>
+                                            }
+
+                                            <td class="text-center col-longtext status-cell"
+                                                style="vertical-align:middle;" data-id="@item.ACWT_Id" title="برای تغییر وضعیت کلیک کنید" data-status="@item.ACWT_Status">
+                                                <span class="status-text">
+                                                    @(item.ACWT_Status == 1 ? "ثبت اولیه" :
+                                                                                                                      item.ACWT_Status == 2 ? "در حال بررسی" :
+                                                                                                                      "انجام شد")
+                                                </span>
+                                                <select class="form-control status-dropdown" style="display:none; font-size:12px;">
+                                                    <option value="1">ثبت اولیه</option>
+                                                    <option value="2">در حال بررسی</option>
+                                                    <option value="3">انجام شد</option>
+                                                </select>
+                                            </td>
+
+                                            <td class="text-center action-cell operations-column" style="vertical-align:middle;">
+
+                                                <div class="customer-action-menu">
+
+                                                    <!-- دکمه سه نقطه -->
+                                                    <button type="button"
+                                                            class="customer-action-toggle"
+                                                            onclick="toggleCustomerActions(this, event)"
+                                                            title="عملیات">
+                                                        <i class="fa fa-ellipsis-h"></i>
+                                                    </button>
+
+                                                    <!-- منوی عملیات -->
+                                                    <div class="customer-action-popup">
+
+                                                        <div class="action-popup-title">
+                                                            عملیات صحبت ها و تماس ها با روانشناس
+                                                        </div>
+
+
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="Archive_History_Comunicate_With_Therapist(@item.ACWT_Id)">
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-history"></i>
+                                                            </span>
+                                                            <span>نمایش سوابق ویرایش</span>
+                                                        </a>
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="Edit_Comunicate_With_Therapist(@item.ACWT_Id)">
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-edit"></i>
+                                                            </span>
+                                                            <span> ویرایش</span>
+                                                        </a>
+
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="Delete_Comunicate_With_Therapist(@item.ACWT_Id)">
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-trash-alt"></i>
+                                                            </span>
+                                                            <span>حذف درخواست</span>
+                                                        </a>
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="ShowLoadFiles_Comunicate_With_Therapists(@item.ACWT_Id,'@item.ACWT_Title')">
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-plus"></i>
+                                                            </span>
+                                                            <span>اضافه کردن فایل پیوست</span>
+                                                        </a>
+
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="ShowAttachmentsListPopup(@item.ACWT_Id)">
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-eye"></i>
+                                                            </span>
+                                                            <span>مشاهده فایل پیوست</span>
+                                                        </a>
+
+
+
+                                                        @*<div class="action-popup-separator"></div>*@
+
+
+                                                        <a href="javascript:void(0)"
+                                                           onclick="Archive_StatusHistory(@item.ACWT_Id)">
+
+                                                            <span class="action-popup-icon">
+                                                                <i class="fa fa-clock"></i>
+                                                            </span>
+
+                                                            <span>تاریخچه تغییر وضعیت</span>
+                                                        </a>
+
+                                                    </div>
+
+                                                </div>
+
+                                            </td>
+
+
+                                            @*<td class="text-center operations-column" style="vertical-align:middle;">
+                                                    <a title="نمایش سوابق ویرایش" onclick="Archive_History_Comunicate_With_Therapist(@item.ACWT_Id)" class=" btn-outline-warning btn-icon"><i class="fa fa-history text-dark"></i></a>
+                                                    <a title="ویرایش " style="font-size:10px;margin:3px;border-color:white;" onclick="Edit_Comunicate_With_Therapist(@item.ACWT_Id)" class=" btn-outline-warning btn-icon "><i class=" fa fa-edit"></i></a>
+                                                    <a title="حذف" style="font-size:10px;margin:1px;color:#6fadda;border-color:white;" onclick="Delete_Comunicate_With_Therapist(@item.ACWT_Id)" class=" btn-outline-warning text-dark  btn-icon"><i class=" fa fa-trash-alt"></i></a>
+                                                    <a title="اضافه کردن فایل پیوست" onclick="ShowLoadFiles_Comunicate_With_Therapists(@item.ACWT_Id,'@item.ACWT_Title')" class="btn-outline-info btn-icon"><i class=" fa fa-plus"></i></a>
+                                                    <a title="مشاهده فایل پیوست" onclick="ShowAttachmentsListPopup(@item.ACWT_Id)" class="btn-outline-info btn-icon"><i class="fa fa-eye" style="font-size:12px;"></i></a>
+                                                    <a title="تاریخچه تغییر وضعیت" onclick="Archive_StatusHistory(@item.ACWT_Id)" class=" btn-outline-warning btn-icon"><i class="fa fa-clock"></i></a>
+                                                </td>*@
+                                        </tr>
+                                        i++;
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        @*<div>
+                                <span class="mr-1">صفحه @ViewBag.listofrecord.CurrentPage از @ViewBag.query_page_count صفحه</span>
+                                @{
+                                    var sortExpr2 = TempData["sortExpression"]?.ToString()
+                                    ?? Context.Request.Query["sortExpression"].ToString();
+                                    var baseParams2 = new Dictionary<string, string> {
+                                                                                                                   { "row", TempData["row"]?.ToString() },
+                                                                                                                   { "sortExpression", sortExpr2 },
+                                                                                                                   { "NR_Id", TempData["NR_Id"]?.ToString() },
+                                                                                                                   { "NR_Subject", TempData["NR_Subject"]?.ToString() },
+                                                                                                                   { "NR_Content", TempData["NR_Content"]?.ToString() },
+                                                                                                                   { "NR_Status", TempData["NR_Status"]?.ToString() },
+                                                                                                                   { "NR_Created_FullName", TempData["NR_Created_FullName"]?.ToString() },
+                                                                                                                   { "NotifDate", TempData["NotifDate"]?.ToString() },
+                                                                                                                   { "NotifDate_2", TempData["NotifDate_2"]?.ToString() },
+                                                                                                                   { "ReleaseDate", TempData["ReleaseDate"]?.ToString() },
+                                                                                                                   { "ReleaseDate_2", TempData["ReleaseDate_2"]?.ToString() },
+                                                                                                                   { "PublishDate", TempData["PublishDate"]?.ToString() },
+                                                                                                                   { "PublishDate_2", TempData["PublishDate_2"]?.ToString() },
+                                                                                                                   { "AdvSearchJson", TempData["AdvSearchJson"]?.ToString() }
+                                                                                                   };
+
+                                }
+                                <Div class="pagination text-center">
+                                    @if (ViewBag.listofrecord.CurrentPage > 1)
+                                    {
+                                        <a class="btn btn-outline-primary mr-1"
+                                           asp-controller="Project_Management"
+                                           asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams2) { { "page", "1" } })">
+                                            اولین صفحه
+                                        </a>
+                                        <a class="btn btn-outline-primary mr-1"
+                                           asp-controller="Project_Management"
+                                           asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams2) { { "page", (ViewBag.listofrecord.CurrentPage - 1).ToString() } })">
+                                            قبلی
+                                        </a>
+                                    }
+
+                                    @if (ViewBag.listofrecord.CurrentPage < ViewBag.query_page_count)
+                                    {
+                                        <a class="btn btn-outline-primary mr-1"
+                                           asp-controller="Project_Management"
+                                           asp-action="Index"
+                                           asp-all-route-data="@(new Dictionary<string,string>(baseParams2) { { "page", (ViewBag.listofrecord.CurrentPage + 1).ToString() } })">
+                                            بعدی
+                                        </a>
+                                    }
+                                </Div>
+                            </div>*@
+                    </div>
+                </div>
+            </div>
+        </div>
+        <input type="hidden" value="@ViewBag.listofrecord.CurrentPage" id="CurrentPage" />
+        <input type="hidden" value="@ViewBag.query_count" id="TotalCount" />
+        <input type="hidden" id="showitem" name="showitem" />
+        <input type="hidden" id="pageReset" name="page" value="1">
+        <input type="hidden" id="AdvSearchJson" name="AdvSearchJson" value="@TempData["AdvSearchJson"]?.ToString()" />
+        <input type="hidden" id="IsAdvancedSearch" name="IsAdvancedSearch" value="@(TempData["IsAdvancedSearch"] ?? "0")" />
+        <input type="hidden" id="SortExpression" name="sortExpression" value="@TempData["sortExpression"]?.ToString()" />
+
+    </form>
+</div>
+<script>
+    function ShowLoadFiles_Comunicate_With_Therapists(Id, Title) {
+        $.ajax({
+            url: '/HR/All_Comunicate_With_Therapist/LoadFiles_All_Comunicate_With_Therapist',
+            data: { "Id": Id, "Title": Title },
+            type: "get",
+        }).done(function (result) {
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+    function ShowAttachmentsListPopup(id) {
+        $.ajax({
+            url: "/HR/All_Comunicate_With_Therapist/ShowAttachmentsListPopup",
+            data: { "Id": id },
+            type: "get",
+        }).done(function (result) {
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+
+    $('#targetSubmitButton').click(function () {
+        $('#pageReset').val(1);
+    });
+    $(document).on("keypress", '#form_All_Comunicate_With_Therapist', function (e) {
+        var keyC = e.keyCode;
+        if (keyC == 13) {
+            $('#pageReset').val(1);
+            document.getElementById('targetSubmitButton').click();
+            return false;
+        }
+    });
+    //==========================================================================
+    $("#PublishDate2").MdPersianDateTimePicker({
+        targetTextSelector: "#PublishDate2",
+        placement: 'top',
+    });
+    //===========================================================================
+    $("#PublishDate").MdPersianDateTimePicker({
+        targetTextSelector: "#PublishDate",
+        placement: 'top',
+    });
+    //=============================================================
+    function selectedRow() {
+        var index,
+            table = document.getElementById("test");
+        for (var i = 2; i < table.rows.length; i++) {
+            table.rows[i].onclick = function () {
+                if (typeof index !== "undefined") {
+                    table.rows[index].classList.toggle("selected");
+                }
+                console.log(typeof index);
+                index = this.rowIndex;
+                this.classList.toggle("selected");
+                console.log(typeof index);
+            };
+        }
+    }
+    selectedRow();
+    $('select').select2({
+        placeholder: '10',
+        allowClear: true
+    });
+    $("#showitem").val(localStorage.getItem("All_Comunicate_With_Therapist_v2"));
+    var showitem = '';
+    showitem = $("#showitem").val();
+    var table = document.getElementById("test");
+    var table_child = table.children;
+    var hrow = table_child[0].children;
+    var cols = hrow[0].children;
+</script>
+
+<script>
+    function AdSearch() {
+        const panel = document.getElementById("AdSearch");
+        const hidden = document.getElementById("IsAdvancedSearch");
+
+        if (panel.style.display === 'none' || panel.style.display === '') {
+            panel.style.display = 'block';
+            hidden.value = "1";
+        } else {
+            panel.style.display = 'none';
+            hidden.value = "0";
+        }
+    }
+    function sortColumn(colIndex, desc) {
+        var sortExt = tf.extension('sort');
+        sortExt.sortByColumnIndex(colIndex, desc);
+    };
+</script>
+<script>
+    var templete = '<img onclick="ClearSort()" src = "/images/unsort.png" style = "height:20px; cursor:pointer; margin-left:5px; margin-right:5px;" title = "لغو مرتب‌سازی" /> <img onclick="AdSearch()" src="/images/adsearch.png"  style="height:20px;"  title="جستجوی پیشرفته" /> <a style="font-size:14px; cursor: pointer; margin:5px;" onclick="Reload()" title="بازخوانی اطلاعات"><img src="/images/refresh.png" style="width: 20px; height: 15px;" class="refresh" /></a><img onclick="ClearFilter2()" src = "/images/remove_filter_30x30.png" style = "height:20px; width:20px; cursor:pointer;" title = "لغو فیلتر" />';
+    var $div = $(templete);
+    $(".rdiv").append($div);
+    var srow = ((Number($('#CurrentPage').val()) - 1) * 50) + 1;
+    var TotalCount = Number($('#TotalCount').val());
+    var drow = ((Number($('#CurrentPage').val()) - 1) * 50) + 50;
+    if (drow <= TotalCount) {
+        drow = drow;
+    }
+    else {
+        drow = TotalCount;
+    }
+    var ltemplete = '<span>ردیف ها:</span><span>' + srow.toString() + '-' + drow.toString() + ' / ' + TotalCount.toString() + '</span>'
+    var $div = $(ltemplete);
+    $(".ldiv").append($div);
+</script>
+<script>
+    function Reload() {
+        location.reload();
+    };
+</script>
+<script>
+    function initAdvSelect2($select, $row) {
+        $select.select2({
+            dir: "rtl",
+            width: "150",
+            dropdownAutoWidth: false,
+            dropdownParent: $row,
+            minimumResultsForSearch: 0
+        });
+    }
+    function buildColumnOptions() {
+        const table = document.getElementById("test");
+        const headers = table.tHead.rows[0].cells;
+
+        let optionsHtml = `<option value="">انتخاب ستون</option>`;
+
+        for (let i = 0; i < headers.length; i++) {
+            const th = headers[i];
+            if (th.dataset.filterable !== "true") continue;
+            const key = th.dataset.sort;
+            if (!key) continue;
+            const title = (th.innerText || '').replace(/[🔼🔽]/g, '').trim();
+            const type = th.dataset.type || 'string';
+            optionsHtml += `<option value="${key}" data-type="${type}">${title}</option>`;
+        }
+        return optionsHtml;
+    }
+
+    //فانکشن جست و جوی پیشرفته
+    function getSelectOptions(colKey) { //col key = data-sort
+
+        const table = document.getElementById("test"); //تیبل را می گیرد
+
+        if (!table || !table.tHead || table.tHead.rows.length < 2) return []; //اگه تیبل وجود نداشت یا تیبل هدر نداشت یا هدر تیبل ردیف ایی نداشته ادامه نده
+
+        const headerRow = table.tHead.rows[0];  //ردیف اول هدر که عنوان ستون هاست
+        const searchRow = table.tHead.rows[1]; // ردیف دوم تیبل که فیلتر سر ستون هاست
+
+        let colIndex = -1; // متغیر برای نگه داشت شماره ستون
+
+        //روی همه th های هدر حلقه میزند
+        for (let i = 0; i < headerRow.cells.length; i++) {
+            const th = headerRow.cells[i]; //th رو میگیره
+            if (th.dataset.sort === colKey) { // اگه data-sort برای th برابر colKey بود
+                colIndex = i; // شماره ستون رو ست میکنه
+                break; // از حله میاد بیرون یعنی ستون پیدا شده
+            }
+        }
+
+        //اگه ستون ایی پیدا نشد که شماره ستون اش رو برداره آرایه خالی برگردون و آپشن های کومبو خالی میشن
+        if (colIndex === -1) return [];
+
+        //از بخش فیلتر سرستون ها همون ستون مربوطه رو با شماره ستون اش پیدا میکنه
+        const searchCell = searchRow.cells[colIndex];
+        if (!searchCell) return [];
+
+        //داخل ستون ایی که از فیلتر سرستونها پیدا کرده اولین سلکت رو برمیداره
+        const select = searchCell.querySelector("select");
+        if (!select) return [];
+
+        const items = []; // ارایه ای برای نگهداری آپشن های سلکت
+
+        //آپشن های سلکت رو میگیره
+        select.querySelectorAll("option").forEach(opt => {
+            //برای هر کدام:
+            const value = (opt.value || "").trim(); //مقدارش رو میگیره
+            const text = (opt.textContent || "").trim(); //تکست اش رو میگیره
+
+            if (value === "-1") return;   // اگه مقدار برابر-1 بود ازش رد شو چون برابر آپشن همه موارد هستش
+            if (value === "") return;   //اگه مقدار نداشت ازش رد شو
+
+            //ایتم هارو توی آرایه اشون اضافه کن
+            items.push({
+                value: value,
+                text: text
+            });
+        });
+
+        //آرایه رو برگردون
+        return items;
+    }
+
+
+    $(document).on('click', '.add', function () {
+        const optionsHtml = buildColumnOptions();
+        const $row = $(`
+      <tr class="adv-row">
+        <td style="vertical-align:middle;">
+          <a class="form-control sub" style="padding:2px;text-align:center;">
+            <img src="/images/sub.png" style="width:25px;height:25px;cursor:pointer;">
+          </a>
+        </td>
+        <td>
+          <div class="adv-filter-row" style="display:flex;align-items:center;gap:6px;">
+            <select class="slcColumns">${optionsHtml}</select>
+            <!-- اپراتور و مقدار بعد از انتخاب ستون اضافه می‌شوند -->
+          </div>
+        </td>
+      </tr>
+    `);
+        $("#expression tbody").append($row);
+        const $select = $row.find('.slcColumns');
+        initAdvSelect2($select, $row);
+    });
+    $(document).on('change', '.slcColumns', function () {
+        const $row = $(this).closest('.adv-row');
+        const $wrap = $(this).closest('.adv-filter-row');
+        const colKey = $(this).val();
+        const type = $(this).find(':selected').data('type');
+        //$wrap.find('.slcOperators, .inpSearch').remove();
+
+        const $oldSelects = $wrap.find('.slcOperators, .slcValue');
+        $oldSelects.each(function () {
+            if ($(this).hasClass('select2-hidden-accessible')) {
+                $(this).select2('destroy');
+            }
+        });
+
+        $wrap.find('.slcOperators, .inpSearch, .slcValue').remove();
+        if (!colKey) return;
+        let ops = [];
+        if (type === 'number') {
+            ops = [
+                ['*', 'شامل'],
+                ['=', 'مساوی با'],
+                ['!', 'نامساوی'],
+                ['<', 'کوچکتر از'],
+                ['<=', 'کوچکتر یا مساوی'],
+                ['>', 'بزرگتر از'],
+                ['>=', 'بزرگتر یا مساوی'],
+                ['[empty]', 'تهی'],
+                ['[nonempty]', 'پر']
+            ];
+        }
+        else if (type === 'date') {
+            ops = [
+                ['=', 'برابر'],
+                ['<', 'قبل از'],
+                ['>', 'بعد از'],
+                ['[empty]', 'تهی'],
+                ['[nonempty]', 'پر']
+            ];
+        }
+        else if (type === 'select') {
+            ops = [
+                ['=', 'مساوی با'],
+                ['!', 'نامساوی با']
+            ];
+        }
+        else {
+            ops = [
+                ['*', 'شامل'],
+                ['=', 'مساوی با'],
+                ['!', 'نامساوی'],
+                ['rgx:', 'مطابق با'],
+                ['{', 'شروع با'],
+                ['}', 'مختوم به'],
+                ['[empty]', 'تهی'],
+                ['[nonempty]', 'پر']
+            ];
+        }
+        let opHtml = `<select class="slcOperators form-control" style="width:140px;height:30px;font-size:12px;">`;
+        ops.forEach(x => opHtml += `<option value="${x[0]}">${x[1]}</option>`);
+        opHtml += `</select>`;
+        $wrap.append(opHtml);
+        if (type === 'date') {
+
+            const $input = $(`<input type="text"
+        class="inpSearch form-control adv-date"
+        style="width:180px;height:30px;font-size:12px;"
+        autocomplete="off"
+    />`);
+            $wrap.append($input);
+            $input.MdPersianDateTimePicker({
+                targetTextSelector: $input,
+                placement: 'top',
+                enableTimePicker: false,
+                format: 'yyyy/MM/dd'
+            });
+        }
+        else if (type === 'select') {
+            const items = getSelectOptions(colKey);
+            let valHtml = `<select class="slcValue form-control" style="width:180px;height:30px;font-size:12px;">`;
+            valHtml += `<option value="">انتخاب مقدار</option>`;
+            items.forEach(x => {
+                valHtml += `<option value="${x.value}">${x.text}</option>`;
+            });
+            valHtml += `</select>`;
+            $wrap.append(valHtml);
+
+            const $valueSelect = $wrap.find('.slcValue');
+            initAdvSelect2($valueSelect, $row);
+        }
+        else {
+            $wrap.append(`<input type="text" class="inpSearch form-control" style="width:180px;height:30px;font-size:12px;">`);
+        }
+    });
+
+    $(document).on('click', '.sub', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const $row = $(this).closest('.adv-row');
+        const colIndex = $row.find('.slcColumns').val();
+        try {
+            const $sel = $row.find('.slcColumns');
+            if ($sel.data('select2')) $sel.select2('destroy');
+        } catch { }
+        try {
+            if (typeof tf !== 'undefined' && colIndex >= 0) {
+                tf.setFilterValue(colIndex, "");
+                tf.filter();
+            }
+        } catch { }
+        $row.remove();
+    });
+    function filter(event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+
+        const rules = [];
+        $("#expression tbody tr.adv-row").each(function () {
+            const $r = $(this);
+            const col = $r.find(".slcColumns").val();
+            const op = $r.find(".slcOperators").val();
+            //const val = ($r.find(".inpSearch").val() || "").trim();
+            const type = $r.find(".slcColumns option:selected").data("type") || "string";
+            let val = "";
+            if (type === 'select') {
+                val = ($r.find(".slcValue").val() || "").trim();
+            } else {
+                val = ($r.find(".inpSearch").val() || "").trim();
+            }
+
+            if (!col || !op) return;
+            const noValueOps = ["[empty]", "[nonempty]"];
+            if (!noValueOps.includes(op) && val === "") return;
+            rules.push({ col, op, val, type });
+        });
+        $("#AdvSearchJson").val(rules.length ? JSON.stringify(rules) : "");
+        document.getElementById("IsAdvancedSearch").value = "1";
+        $("#pageReset").val(1);
+        $("#form_All_Comunicate_With_Therapist").submit();
+    }
+    function clearFilters() {
+        $("#expression tbody tr.adv-row").remove();
+        $("#AdvSearchJson").val("");
+        document.getElementById("AdSearch").style.display = 'none';
+        document.getElementById("IsAdvancedSearch").value = "0";
+        $("#pageReset").val(1);
+        $("#form_All_Comunicate_With_Therapist").submit();
+    }
+</script>
+<script>
+    function Delete_Comunicate_With_Therapist(id) {
+        Swal.fire({
+            text: 'آیا مطمئن هستید این تماس یا صحبت انتخاب شده حذف شود؟',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            cancelButtonText: 'خیر',
+            confirmButtonText: 'بله'
+        }).then((result) => {
+            if (result.value) {
+                Delete_Comunicate_With_Therapist_Finall(id);
+            }
+        })
+    }
+    //==================================================
+    function Delete_Comunicate_With_Therapist_Finall(id) {
+        $.ajax({
+            url: "/HR/All_Comunicate_With_Therapist/Delete_All_Comunicate_With_Therapist",
+            data: { "ACWT_Id": id },
+            type: "post",
+        }).done(function (result) {
+
+            if (result == "1") {
+
+                Swal.fire({
+                    type: 'success',
+                    text: 'اطلاعات حذف شد !!!',
+                    confirmButtonText: 'تایید'
+                }).then(
+                    function () {
+                        location.reload();
+                    }
+                );
+            }
+
+
+        });
+    }
+    //=======================================================
+    function Edit_Comunicate_With_Therapist(ACWT_Id) {
+        $.ajax({
+
+            url: '/HR/All_Comunicate_With_Therapist/Edit_Show_All_Comunicate_With_Therapist',
+            beforeSend: function () { $("body").preloader(); },
+            complete: function () { $("body").preloader('remove'); },
+            data: { "ACWT_Id": ACWT_Id },
+            type: "Get",
+        }).done(function (result) {
+
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+
+    //=============================================================
+
+    function Add_All_Communicate_Whith_Therapist() {
+        $.ajax({
+
+            url: '/HR/All_Comunicate_With_Therapist/Add_Show_All_Comunicate_With_Therapist',
+            type: "get",
+        }).done(function (result) {
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+
+    //=============================================================
+
+    function Archive_History_Comunicate_With_Therapist(Id) {
+        var ACWT_Id = Id;
+        if (ACWT_Id == 0) {
+            Swal.fire({
+                type: 'warning',
+                text: 'ردیف انتخاب نشده !!!',
+                customClass: 'swal-wide3',
+                confirmButtonText: 'تایید'
+            });
+            return;
+        }
+        $.ajax({
+            url: '/HR/All_Comunicate_With_Therapist/History_All_Comunicate_With_Therapist',
+            beforeSend: function () { $("body").preloader(); },
+            complete: function () { $("body").preloader('remove'); },
+            data: { "ACWT_Id": ACWT_Id },
+            type: "get",
+        }).done(function (result) {
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+
+
+
+</script>
+<script>
+    function SelectAndSearch() {
+        SearchTaskList();
+    }
+    function SearchTaskList() {
+        $("form").submit();
+    }
+</script>
+<script>
+    (function () {
+        const table = document.getElementById('test');
+        if (!table) return;
+        const tableKey = table.getAttribute('data-table-key') || (table.id || 'table');
+        const storageKey = 'colorder:' + tableKey;
+        const thead = table.tHead || table.querySelector('thead');
+        if (!thead) return;
+        if (thead.rows.length >= 2) {
+            start();
+        } else {
+            const mo = new MutationObserver(() => {
+                if (thead.rows.length >= 2) { mo.disconnect(); start(); }
+            });
+            mo.observe(thead, { childList: true, subtree: true });
+        }
+        function start() {
+            const headerRow = thead.rows[0];
+            const filterRow = thead.rows[1];
+            function cleanTitle(th) {
+                return (th.innerText || '').replace(/[🔼🔽]/g, '').trim();
+            }
+            restoreOrder(headerRow, filterRow);
+            Array.from(headerRow.cells).forEach((th, idx) => {
+                th.setAttribute('draggable', 'true');
+                th.classList.add('draggable');
+                th.dataset.colIndex = idx;
+                th.addEventListener('dragstart', onDragStart);
+                th.addEventListener('dragover', onDragOver);
+                th.addEventListener('dragleave', onDragLeave);
+                th.addEventListener('drop', onDrop);
+                th.addEventListener('dragend', onDragEnd);
+            });
+
+            let fromIndex = null;
+
+            function onDragStart(e) {
+                if (e.target.closest && e.target.closest('.resizer')) {
+                    e.preventDefault();
+                    return false;
+                }
+                if (e.currentTarget.parentElement !== headerRow) {
+                    e.preventDefault();
+                    return false;
+                }
+                fromIndex = getHeaderIndex(e.currentTarget);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(fromIndex));
+            }
+
+            function onDragOver(e) {
+                e.preventDefault();
+                const th = e.currentTarget;
+                const toIndex = getHeaderIndex(th);
+                if (toIndex !== fromIndex) th.classList.add('drag-over');
+                e.dataTransfer.dropEffect = (toIndex !== fromIndex) ? 'move' : 'none';
+            }
+
+            function onDragLeave(e) {
+                e.currentTarget.classList.remove('drag-over');
+            }
+
+            function onDrop(e) {
+                e.preventDefault();
+                const th = e.currentTarget;
+                th.classList.remove('drag-over');
+
+                const toIndex = getHeaderIndex(th);
+                if (fromIndex === null || toIndex === fromIndex) return;
+
+                moveColumn(headerRow, filterRow, fromIndex, toIndex);
+                fromIndex = null;
+                saveOrder(headerRow);
+            }
+
+            function onDragEnd() {
+                Array.from(headerRow.cells).forEach(th => th.classList.remove('drag-over'));
+            }
+
+            function getHeaderIndex(th) {
+                return Array.prototype.indexOf.call(headerRow.children, th);
+            }
+
+            function moveCell(row, from, to) {
+                const cells = row.children;
+                const fromCell = cells[from];
+                if (!fromCell) return;
+                if (to < from) {
+                    row.insertBefore(fromCell, cells[to]);
+                } else {
+                    row.insertBefore(fromCell, cells[to].nextSibling);
+                }
+            }
+
+            function moveColumn(headerRow, filterRow, from, to) {
+                moveCell(headerRow, from, to);
+                moveCell(filterRow, from, to);
+                Array.from(table.tBodies).forEach(tbody => {
+                    Array.from(tbody.rows).forEach(tr => moveCell(tr, from, to));
+                });
+            }
+            function saveOrder(headerRow) {
+                const list = Array.from(headerRow.cells).map(th =>
+                    th.dataset.col || cleanTitle(th)
+                );
+                localStorage.setItem(storageKey, JSON.stringify(list));
+            }
+            function restoreOrder(headerRow, filterRow) {
+                const raw = localStorage.getItem(storageKey);
+                if (!raw) return;
+
+                let desired;
+                try { desired = JSON.parse(raw); } catch { return; }
+
+                for (let target = 0; target < desired.length; target++) {
+                    const key = desired[target];
+                    const current = findCurrentIndexByKey(headerRow, key);
+                    if (current === -1 || current === target) continue;
+                    moveColumn(headerRow, filterRow, current, target);
+                }
+            }
+
+            function findCurrentIndexByKey(headerRow, key) {
+                for (let i = 0; i < headerRow.cells.length; i++) {
+                    if ((headerRow.cells[i].dataset.col || '') === key) return i;
+                }
+                for (let i = 0; i < headerRow.cells.length; i++) {
+                    const title = cleanTitle(headerRow.cells[i]);
+                    if (title === key) return i;
+                }
+                return -1;
+            }
+        }
+    })();
+</script>
+<script>
+    (function () {
+        window.isResizingNow = false;
+        const tableId = 'test';
+        const table = document.getElementById(tableId);
+        if (!table) return;
+        const tableKey = table.getAttribute('data-table-key') || (location.pathname + ':' + tableId);
+        const storageKey = 'colWidths:' + tableKey;
+        const headerRow = table.tHead ? table.tHead.rows[0] : table.querySelector('thead tr');
+        const ths = headerRow ? headerRow.querySelectorAll('th') : [];
+        const getKey = (th, idx) => {
+            let txt = (th.innerText || '').replace(/[🔼🔽]/g, '').trim();
+            return th.dataset.col || txt || ('col' + idx);
+        };
+        function applyWidth(colIndex, widthPx) {
+            const px = (typeof widthPx === 'number') ? (widthPx + 'px') : widthPx;
+            const th = ths[colIndex];
+            if (!th) return;
+            th.style.width = px;
+            if (table.tHead && table.tHead.rows.length > 1) {
+                const filterTh = table.tHead.rows[1].children[colIndex];
+                if (filterTh) filterTh.style.width = px;
+            }
+            table.querySelectorAll('tbody tr').forEach(tr => {
+                const td = tr.children[colIndex];
+                if (td) td.style.width = px;
+            });
+        }
+        function updateTableWidth() {
+            const total = Array.from(ths).reduce((sum, th) => sum + th.offsetWidth, 0);
+            table.style.width = total + 'px';
+        }
+
+        function freezeInitialWidthsIfNeeded() {
+            const saved = localStorage.getItem(storageKey);
+            if (saved) return;
+
+            Array.from(ths).forEach((th, i) => {
+                const w = Math.max(40, Math.round(th.getBoundingClientRect().width));
+                applyWidth(i, w);
+            });
+            updateTableWidth();
+        }
+        function loadWidthsMap() {
+            let raw = localStorage.getItem(storageKey);
+            if (!raw) return null;
+            try {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    const map = {};
+                    Array.from(ths).forEach((th, i) => { map[getKey(th, i)] = parsed[i]; });
+                    localStorage.setItem(storageKey, JSON.stringify(map));
+                    return map;
+                }
+                return parsed;
+            } catch { return null; }
+        }
+
+        function applySavedWidthsOrFreeze() {
+            const wmap = loadWidthsMap();
+            if (wmap) {
+                Array.from(ths).forEach((th, i) => {
+                    const key = getKey(th, i);
+                    const w = Number(wmap[key]);
+                    if (w && w > 20) applyWidth(i, w);
+                });
+                updateTableWidth();
+            } else {
+                freezeInitialWidthsIfNeeded();
+            }
+        }
+        applySavedWidthsOrFreeze();
+        ths.forEach((th, idx) => {
+            const grip = document.createElement('div');
+            grip.className = 'resizer';
+            th.appendChild(grip);
+            let startX = 0, startW = 0;
+            const onMove = (e) => {
+                const dx = e.clientX - startX;
+                const newW = Math.max(40, startW - dx);
+                applyWidth(idx, newW);
+                updateTableWidth();
+            };
+
+            const onUp = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+                saveWidths();
+                updateTableWidth();
+                setTimeout(() => { window.isResizingNow = false; }, 50);
+            };
+
+            grip.addEventListener('mousedown', (e) => {
+                window.isResizingNow = true;
+                startX = e.clientX;
+                startW = th.offsetWidth;
+                document.addEventListener('mousemove', onMove);
+                document.addEventListener('mouseup', onUp);
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        });
+        function saveWidths() {
+            let prev = loadWidthsMap() || {};
+            const map = {};
+
+            Array.from(ths).forEach((th, i) => {
+                const key = getKey(th, i);
+                const w = th.offsetWidth;
+                map[key] = (w && w > 20) ? w : (prev[key] || 80);
+            });
+
+            localStorage.setItem(storageKey, JSON.stringify(map));
+        }
+    })();
+</script>
+<script>
+    (function () {
+        const table = document.getElementById('test');
+        const selectBox = document.querySelector('.selectBox');
+        const checkboxes = document.getElementById('checkboxes');
+        if (!table || !selectBox || !checkboxes) return;
+        const storageKey = 'All_Comunicate_With_Therapist_v2';
+        const getColKey = (th, idx) => {
+            let title = (th.innerText || '').replace(/[🔼🔽]/g, '').trim();
+            return th.dataset.col || title || ('col' + idx);
+        };
+        function applyColumnVisibility() {
+            let map = {};
+            try { map = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { map = {}; }
+
+            const headerRow = table.tHead ? table.tHead.rows[0] : table.rows[0];
+            if (!headerRow) return;
+            const ths = headerRow.cells;
+
+            Array.from(ths).forEach((th, i) => {
+                const key = getColKey(th, i);
+                const visible = (map[key] !== 'hidden');
+                th.style.display = visible ? 'table-cell' : 'none';
+                for (let r = 0; r < table.tBodies.length; r++) {
+                    Array.from(table.tBodies[r].rows).forEach(tr => {
+                        if (tr.cells[i]) tr.cells[i].style.display = visible ? 'table-cell' : 'none';
+                    });
+                }
+                if (table.tHead && table.tHead.rows.length > 1) {
+                    const fth = table.tHead.rows[1].cells[i];
+                    if (fth) fth.style.display = visible ? 'table-cell' : 'none';
+                }
+            });
+        }
+
+        function saveColumnVisibility() {
+            const headerRow = table.tHead ? table.tHead.rows[0] : table.rows[0];
+            if (!headerRow) return;
+            const ths = headerRow.cells;
+            const map = {};
+
+            Array.from(ths).forEach((th, i) => {
+                const key = getColKey(th, i);
+                const visible = (th.style.display !== 'none');
+                map[key] = visible ? 'visible' : 'hidden';
+            });
+            localStorage.setItem(storageKey, JSON.stringify(map));
+        }
+        function buildColumnMenu() {
+            let map = {};
+            try { map = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch { map = {}; }
+
+            const headerRow = table.tHead ? table.tHead.rows[0] : table.rows[0];
+            if (!headerRow) return;
+            const ths = headerRow.cells;
+
+            let html = '';
+            for (let i = 0; i < ths.length; i++) {
+                const key = getColKey(ths[i], i);
+                if (i === 0 || i === ths.length - 1) continue;
+                const visible = (map[key] !== 'hidden');
+                const title = (ths[i].innerText || key || 'ستون ' + (i + 1)).replace(/[🔼🔽]/g, '').trim();
+                html += `
+                  <label style="display:block;white-space:nowrap;padding:2px 6px;">
+                    <input type="checkbox" data-key="${key}" ${visible ? 'checked' : ''} style="margin-left:6px;">
+                    ${title}
+                  </label>`;
+            }
+            checkboxes.innerHTML = html;
+        }
+        applyColumnVisibility();
+        checkboxes.addEventListener('change', function (e) {
+            if (!e.target.matches('input[type="checkbox"][data-key]')) return;
+            const key = e.target.dataset.key;
+            const headerRow = table.tHead ? table.tHead.rows[0] : table.rows[0];
+            const ths = headerRow.cells;
+
+            for (let i = 0; i < ths.length; i++) {
+                const th = ths[i];
+                const thisKey = getColKey(th, i);
+                if (thisKey === key) {
+                    const visible = e.target.checked;
+                    const mode = visible ? 'table-cell' : 'none';
+                    th.style.display = mode;
+                    for (let r = 0; r < table.tBodies.length; r++) {
+                        Array.from(table.tBodies[r].rows).forEach(tr => {
+                            if (tr.cells[i]) tr.cells[i].style.display = mode;
+                        });
+                    }
+                    if (table.tHead && table.tHead.rows.length > 1) {
+                        const fth = table.tHead.rows[1].cells[i];
+                        if (fth) fth.style.display = mode;
+                    }
+                    break;
+                }
+            }
+
+            saveColumnVisibility();
+        });
+        function toggleMenu() {
+            const rect = selectBox.getBoundingClientRect();
+            if (checkboxes.style.display === 'block') {
+                checkboxes.style.display = 'none';
+                return;
+            }
+            buildColumnMenu();
+            document.body.appendChild(checkboxes);
+            checkboxes.style.position = 'fixed';
+            checkboxes.style.top = (rect.bottom + 2) + 'px';
+            checkboxes.style.right = (window.innerWidth - rect.right) + 'px';
+            checkboxes.style.width = rect.width + 'px';
+            checkboxes.style.maxHeight = '250px';
+            checkboxes.style.overflowY = 'auto';
+            checkboxes.style.background = '#fff';
+            checkboxes.style.border = '1px solid #b5cde8';
+            checkboxes.style.zIndex = '2147483647';
+            checkboxes.style.display = 'block';
+            const onDocClick = (ev) => {
+                if (!selectBox.contains(ev.target) && !checkboxes.contains(ev.target)) {
+                    checkboxes.style.display = 'none';
+                    document.removeEventListener('mousedown', onDocClick, true);
+                }
+            };
+            setTimeout(() => document.addEventListener('mousedown', onDocClick, true), 0);
+        }
+        selectBox.addEventListener('mousedown', (e) => e.preventDefault(), true);
+        selectBox.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleMenu();
+        }, true);
+    })();
+</script>
+<script>
+    $(document).ready(function () {
+        var currentPage = $('#CurrentPage').val();
+        if (currentPage && parseInt(currentPage) > 0) {
+            $('#thispage').val(currentPage);
+        }
+        $('#thispage').on('change', function () {
+            $('#pageReset').val($(this).val());
+            $('#form_All_Comunicate_With_Therapist').submit();
+        });
+    });
+</script>
+<script>
+
+    $(function () {
+        const $ths = $('#test thead tr:first-child th');
+        const saved = $("#SortExpression").val() || localStorage.getItem("All_Comunicate_With_Therapist_sortExpr") || "";
+        $ths.each(function () {
+            const th = this;
+            if (!th.dataset.sort) return;
+            if (!th.querySelector('.th-wrap')) {
+                const wrap = document.createElement('span');
+                wrap.className = 'th-wrap';
+                const nodes = Array.from(th.childNodes);
+                nodes.forEach(n => {
+                    if (!(n.nodeType === 1 && n.classList.contains('resizer'))) {
+                        wrap.appendChild(n);
+                    }
+                });
+                const resizer = th.querySelector('.resizer');
+                if (resizer) th.insertBefore(wrap, resizer);
+                else th.appendChild(wrap);
+            }
+        });
+        $ths.each(function () {
+            const th = $(this)[0];
+            const key = th.dataset.sort;
+            if (!key) return;
+            const wrap = th.querySelector('.th-wrap');
+            if (!wrap) return;
+            const old = wrap.querySelector('.sort-arrows');
+            if (old) old.remove();
+            if (saved.replace('-', '') === key) {
+                const dir = saved.startsWith('-') ? 'desc' : 'asc';
+                const arrow = document.createElement('span');
+                arrow.className = 'sort-arrows';
+                arrow.textContent = '';
+                arrow.classList.toggle('sort-asc', dir === 'asc');
+                arrow.classList.toggle('sort-desc', dir === 'desc');
+                wrap.appendChild(arrow);
+            }
+        });
+        $ths.each(function () {
+            const th = this;
+            const key = th.dataset.sort;
+            if (!key) return;
+            th.style.cursor = 'pointer';
+            th.addEventListener('click', function (e) {
+                if (window.isResizingNow) return;
+                e.preventDefault();
+                let oldExpr = $("#SortExpression").val() || localStorage.getItem("All_Comunicate_With_Therapist_sortExpr") || "";
+                let newExpr = key;
+                if (oldExpr === key) newExpr = "-" + key;
+                else if (oldExpr === "-" + key) newExpr = key;
+                $("#SortExpression").val(newExpr);
+                localStorage.setItem("All_Comunicate_With_Therapist_sortExpr", newExpr);
+                $("#pageReset").val(1);
+                $("#form_All_Comunicate_With_Therapist").submit();
+            }, true);
+
+        });
+    });
+</script>
+
+
+<script>
+    function ClearSort() {
+        localStorage.removeItem("All_Comunicate_With_Therapist_sortExpr");
+        $("#SortExpression").val("");
+        $("#pageReset").val(1);
+        $("#form_All_Comunicate_With_Therapist").submit();
+    }
+
+</script>
+<script>
+    function createAdvRow(rule) {
+        const optionsHtml = buildColumnOptions();
+
+        const $row = $(`
+        <tr class="adv-row">
+            <td style="vertical-align:middle;">
+                <a class="form-control sub" style="padding:2px;text-align:center;">
+                    <img src="/images/sub.png" style="width:25px;height:25px;cursor:pointer;">
+                </a>
+            </td>
+            <td>
+                <div class="adv-filter-row" style="display:flex;align-items:center;gap:6px;">
+                    <select class="slcColumns">
+                        ${optionsHtml}
+                    </select>
+                </div>
+            </td>
+        </tr>
+    `);
+
+        $("#expression tbody").append($row);
+        const $select = $row.find(".slcColumns");
+        initAdvSelect2($select, $row);
+        $select.val(rule.col).trigger("change");
+        setTimeout(() => {
+            if (rule.op) {
+                $row.find(".slcOperators").val(rule.op);
+            }
+            const type = $row.find(".slcColumns option:selected").data("type") || "string";
+
+            if (rule.val !== undefined) {
+                if (type === "select") {
+                    $row.find(".slcValue").val(rule.val);
+                } else {
+                    $row.find(".inpSearch").val(rule.val);
+                }
+            }
+        }, 0);
+
+        //$("#expression tbody").append($row);
+        //const $select = $row.find(".slcColumns");
+        //initAdvSelect2($select, $row);
+        //$select.val(rule.col).trigger("change");
+        //setTimeout(() => {
+        //    if (rule.op) {
+        //        $row.find(".slcOperators").val(rule.op);
+        //    }
+        //    if (rule.val !== undefined) {
+        //        $row.find(".inpSearch").val(rule.val);
+        //    }
+        //}, 0);
+    }
+
+</script>
+<script>
+    $(document).ready(function () {
+        $(function () {
+            const json = $("#AdvSearchJson").val();
+            if (!json) return;
+            let rules;
+            try {
+                rules = JSON.parse(json);
+            } catch {
+                return;
+            }
+            if (!Array.isArray(rules) || rules.length === 0) return;
+            $("#AdSearch").show();
+            $("#IsAdvancedSearch").val("1");
+            rules.forEach(rule => {
+                createAdvRow(rule);
+            });
+        });
+    });
+</script>
+<script>
+    function ClearFilter2() {
+        $("#ACWT_Id").val("");
+        $("#ACWT_Part_Name").val("");
+        $("#ACWT_Title").val("");
+        $("#ACWT_Desc").val("");
+        $("#ACWT_Action_Taken").val("");
+        $("#ACWT_HR_Answer").val("");
+        $("#ACWT_Managment_Note").val("");
+        $("#ACWT_Creator_FullName").val("");
+        $("#ACWT_Contact_FullName").val("");
+        $("#PublishDate").val("");
+        $("#PublishDate2").val("");
+        $("#ACWT_Status").val(-1).trigger("change");
+        $("#ACWT_Security").val(-1).trigger("change");
+        $("#ACWT_Communicate_Type").val(-1).trigger("change");
+        $("#expression tbody tr.adv-row").remove();
+        $("#IsAdvancedSearch").val("0");
+        $("#AdvSearchJson").val("");
+        $("#pageReset").val(1);
+        $("#form_All_Comunicate_With_Therapist").submit();
+    }
+</script>
+
+<script>
+    function Archive_StatusHistory(Id) {
+        var Cur_Id = Id;
+        if (Cur_Id == 0) {
+            Swal.fire({
+                type: 'warning',
+                text: 'اقدامی انتخاب نشده !!!',
+                customClass: 'swal-wide3',
+                confirmButtonText: 'تایید'
+            });
+            return;
+        }
+        $.ajax({
+            url: '/HR/All_Comunicate_With_Therapist/Show_StatusHistory',
+            beforeSend: function () { $("body").preloader(); },
+            complete: function () { $("body").preloader('remove'); },
+            data: { "Id": Cur_Id },
+            type: "get",
+        }).done(function (result) {
+            $(".modal-body").html(result);
+            $("#myModal").modal({
+                backdrop: 'static',
+                keyboard: false
+            });
+        });
+    }
+
+</script>
+<script>
+    document.addEventListener('dblclick', function (e) {
+        const td = e.target.closest('#test td.col-ellipsis');
+        if (!td) return;
+        if (window.isResizingNow) return;
+        td.classList.toggle('expanded');
+    }, true);
+</script>
+
+<script>
+    //جستجو با enter زمانی که کمبوایی فعال است
+    function submitSearchFromSelect2(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        var $select = $(e.target).closest('.select2-container').prev('select');
+        if ($select.length) {
+            try { $select.select2('close'); } catch (err) { }
+        }
+        $('#pageReset').val(1);
+        document.getElementById('targetSubmitButton').click();
+        return false;
+    }
+
+    //کامنت این دو مورد
+
+    //$(document).on('keydown', '.select2-selection', function (e) {
+    //    if (e.key === 'Enter' || e.keyCode === 13) {
+    //        return submitSearchFromSelect2(e);
+    //    }
+    //});
+    //$(document).on('keydown', '.select2-search__field', function (e) {
+    //    if (e.key === 'Enter' || e.keyCode === 13) {
+    //        return submitSearchFromSelect2(e);
+    //    }
+    //});
+
+
+    //اضافه کردن این دو مورد
+    $(document).on('keydown', '.select2-selection', function (e) {
+
+        if (e.key !== 'Enter' && e.keyCode !== 13)
+            return;
+
+        // اگر مدال باز است، فرم Index ارسال نشود
+        if ($('#myModal').hasClass('show')) {
+            e.stopPropagation();
+            return;
+        }
+
+        return submitSearchFromSelect2(e);
+    });
+
+
+    $(document).on('keydown', '.select2-search__field', function (e) {
+
+        if (e.key !== 'Enter' && e.keyCode !== 13)
+            return;
+
+        // جلوگیری از Submit شدن Index هنگام جستجو داخل Select2 مدال
+        if ($('#myModal').hasClass('show')) {
+            e.stopPropagation();
+            return;
+        }
+
+        return submitSearchFromSelect2(e);
+    });
+
+
+    //مقداردهی کمبوها بعد از جستجو
+    $(window).on('load', function () {
+        $('.restore-select').each(function () {
+            var $el = $(this);
+            var val = $el.attr('value');
+            if (val !== undefined && val !== null && val !== "" && val !== "-1") {
+                $el.val(val).trigger('change.select2');
+            }
+        });
+    });
+</script>
+
+<script>
+    $(function () {
+
+        var $scrollContainer = $('.fixHeader');
+        var $table = $('#test');
+
+        if (!$scrollContainer.length || !$table.length)
+            return;
+
+        var container = $scrollContainer[0];
+
+        /*
+           لحظه ورود:
+           همان ابتدای طبیعی جدول نمایش داده شود
+        */
+        var initialScrollLeft = container.scrollLeft;
+
+        var isOperationsFixed = false;
+
+        $scrollContainer.on('scroll.operationsSticky', function () {
+
+            if (isOperationsFixed)
+                return;
+
+            var distance = Math.abs(
+                this.scrollLeft - initialScrollLeft
+            );
+
+            /*
+               اولین اسکرول واقعی کاربر
+            */
+            if (distance > 10) {
+
+                isOperationsFixed = true;
+
+                $table.addClass('operations-sticky');
+            }
+
+        });
+
+    });
+</script>
+
+
+<script>
+    $(document).on("click", ".status-cell", function (e) {
+        if ($(e.target).is("select")) return;
+        $(".status-dropdown").each(function () {
+            if ($(this).is(":visible")) {
+                var $cell = $(this).closest(".status-cell");
+                $cell.find(".status-text").show();
+                $(this).hide();
+            }
+        });
+        var $cell = $(this);
+        var $text = $cell.find(".status-text");
+        var $dropdown = $cell.find(".status-dropdown");
+        $dropdown.val(getStatusValue($text.text().trim()));
+        $text.hide();
+        $dropdown.show().focus();
+    });
+    $(document).on("change", ".status-dropdown", function () {
+        var $dropdown = $(this);
+        var newValue = $dropdown.val();
+        var $cell = $dropdown.closest(".status-cell");
+        var id = $cell.data("id");
+        var $hidden = $cell.find(".status-hidden");
+        var oldValue = $hidden.val();
+        var oldText = $cell.find(".status-text").text().trim();
+        var newText = getStatusText(newValue);
+        $hidden.val(newValue);
+        $cell.find(".status-text").text(newText);
+        Swal.fire({
+            title: "تغییر وضعیت",
+            text: "آیا مطمئن هستید؟",
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonColor: '#3085d6',
+            cancelButtonColor: '#d33',
+            confirmButtonText: "بله",
+            cancelButtonText: "خیر"
+        }).then((result) => {
+            if (result.value === true) {
+                $.ajax({
+                    url: "/HR/All_Comunicate_With_Therapist/UpdateStatus",
+                    type: "POST",
+                    data: { id: id, status: newValue },
+                    success: function () {
+                        $hidden.val(newValue);
+                        $cell.find(".status-text").show();
+                        $cell.attr("data-status", newValue);
+                        Swal.fire("انجام شد", "وضعیت ذخیره شد.", "success");
+                        $dropdown.hide();
+                    },
+                    error: function () {
+                        Swal.fire("خطا!", "ذخیره انجام نشد.", "error");
+                        $hidden.val(oldValue);
+                        $dropdown.val(oldValue);
+                        $cell.find(".status-text").text(oldText);
+                        $dropdown.hide();
+                    }
+                });
+            }
+            else {
+                $hidden.val(oldValue);
+                $dropdown.val(oldValue);
+                $cell.attr("data-status", oldValue);
+                $cell.find(".status-text").text(oldText).show();
+                $dropdown.hide();
+            }
+        });
+    });
+    $(document).on("blur", ".status-dropdown", function () {
+        var $dropdown = $(this);
+        setTimeout(function () {
+            if (!$dropdown.is(":focus")) {
+                var $cell = $dropdown.closest(".status-cell");
+                $cell.find(".status-text").show();
+                $dropdown.hide();
+            }
+        }, 150);
+    });
+    function getStatusText(v) {
+        switch (parseInt(v)) {
+            case 1: return "ثبت اولیه";
+            case 2: return "در حال بررسی";
+            case 3: return "انجام شد";
+            default: return "";
+        }
+    }
+    function getStatusValue(t) {
+        switch (t.trim()) {
+            case "ثبت اولیه": return 1;
+            case "در حال بررسی": return 2;
+            case "انجام شد": return 3;
+            default: return "";
+        }
+    }
+</script>
+
+<script>
+
+    var activeCustomerPopup = null;
+    var activeCustomerButton = null;
+
+    // بستن منو و بازگرداندن آن به جای اصلی
+    function closeCustomerActions() {
+
+        if (!activeCustomerPopup)
+            return;
+
+        $(activeCustomerButton)
+            .closest('.customer-action-menu')
+            .append(activeCustomerPopup);
+
+        $(activeCustomerPopup)
+            .removeClass('show')
+            .css({
+                top: '',
+                left: ''
+            });
+
+        activeCustomerPopup = null;
+        activeCustomerButton = null;
+    }
+
+    // باز و بسته کردن منوی عملیات
+    function toggleCustomerActions(button, event) {
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        var isOpen = activeCustomerButton === button;
+
+        // منوی قبلی بسته شود
+        closeCustomerActions();
+
+        // اگر همین منو باز بود، فقط بسته شود
+        if (isOpen)
+            return;
+
+        var popup = button.nextElementSibling;
+
+        if (!popup)
+            return;
+
+        // انتقال موقت منو به بیرون جدول
+        document.body.appendChild(popup);
+
+        $(popup).addClass('show');
+
+        // موقعیت دکمه سه نقطه
+        var rect = button.getBoundingClientRect();
+
+        var popupWidth = $(popup).outerWidth();
+        var popupHeight = $(popup).outerHeight();
+
+        // موقعیت افقی
+        var left = rect.left;
+
+        left = Math.max(
+            10,
+            Math.min(left, window.innerWidth - popupWidth - 10)
+        );
+
+        // موقعیت عمودی: ابتدا زیر دکمه
+        var top = rect.bottom + 5;
+
+        // اگر پایین صفحه جا نبود، بالای دکمه باز شود
+        if (top + popupHeight > window.innerHeight - 10) {
+            top = rect.top - popupHeight - 5;
+        }
+
+        // جلوگیری از خروج منو از بالای صفحه
+        top = Math.max(10, top);
+
+        $(popup).css({
+            top: top + 'px',
+            left: left + 'px'
+        });
+
+        activeCustomerPopup = popup;
+        activeCustomerButton = button;
+    }
+
+    // کلیک روی یکی از گزینه‌های منو
+    $(document).on('click', '.customer-action-popup > a', function () {
+        closeCustomerActions();
+    });
+
+    // کلیک بیرون از منو
+    document.addEventListener('click', function (event) {
+
+        if (event.target.closest('.customer-action-toggle'))
+            return;
+
+        if (event.target.closest('.customer-action-popup'))
+            return;
+
+        closeCustomerActions();
+
+    }, true);
+
+    // هنگام اسکرول جدول، منو بسته شود
+    $('.fixHeader').on('scroll', function () {
+        closeCustomerActions();
+    });
+
+    // هنگام تغییر اندازه صفحه، منو بسته شود
+    $(window).on('resize', function () {
+        closeCustomerActions();
+    });
+
+</script>
+
+
+
+
+
