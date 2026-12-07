@@ -1,0 +1,1443 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc;
+using MD.PersianDateTime.Core;//برای تاریخ فارسی
+using System.Security.Claims;//برای احراز هویت مربوط به Claim, FindFirstValue
+using HamiranTS.Models.ViewModels;
+using System.Data.SqlClient;
+using HamiranTS.Controllers;
+using Microsoft.EntityFrameworkCore;
+using HamiranTS.Models.Repository;
+using HamiranTS.Models;
+using Microsoft.AspNetCore.Authorization;
+using HamiranTS.Areas.Admin.Data;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http;
+using System.IO;
+using Word = Microsoft.Office.Interop.Word;
+using System.Data;
+using ClosedXML.Excel;
+using Stimulsoft.Base;
+
+namespace HamiranTS.Areas.HR.Controllers
+{
+    [Area("HR")]
+    [DisplayName("صحبتها و تماس با روانشناس")]
+    public class All_Comunicate_With_TherapistController : Controller
+    {
+
+        private readonly TSContext _context; /*برای بخش DbContext مون نیاز داریم بهش*//*using TestFormCreateT0.Models;*/
+        private readonly TSRepository _repository;
+        public All_Comunicate_With_TherapistController(TSContext context, TSRepository repository)
+
+        {
+            //StiLicense.LoadFromString("6vJhGtLLLz2GNviWmUTrhSqnOItdDwjBylQzQcAOiHl2AD0gPVknKsaW0un+3PuM6TTcPMUAWEURKXNso0e5OJN40hxJjK5JbrxU+NrJ3E0OUAve6MDSIxK3504G4vSTqZezogz9ehm+xS8zUyh3tFhCWSvIoPFEEuqZTyO744uk+ezyGDj7C5jJQQjndNuSYeM+UdsAZVREEuyNFHLm7gD9OuR2dWjf8ldIO6Goh3h52+uMZxbUNal/0uomgpx5NklQZwVfjTBOg0xKBLJqZTDKbdtUrnFeTZLQXPhrQA5D+hCvqsj+DE0n6uAvCB2kNOvqlDealr9mE3y978bJuoq1l4UNE3EzDk+UqlPo8KwL1XM+o1oxqZAZWsRmNv4Rr2EXqg/RNUQId47/4JO0ymIF5V4UMeQcPXs9DicCBJO2qz1Y+MIpmMDbSETtJWksDF5ns6+B0R7BsNPX+rw8nvVtKI1OTJ2GmcYBeRkIyCB7f8VefTSOkq5ZeZkI8loPcLsR4fC4TXjJu2loGgy4avJVXk32bt4FFp9ikWocI9OQ7CakMKyAF6Zx7dJF1nZw");
+            _context = context;
+            _repository = repository;
+        }
+        [Authorize(Policy = ConstantPolicies.DynamicPermission)]
+        [DisplayName("مشاهده لیست صحبتها و تماسها با روانشناس ")]
+        public IActionResult Index(
+            int page = 1,//شماره ضفحه
+            int row = 50,//تعداد رکورد در هر صفحه
+            string sortExpression = "-ACWT_Created_Date",//تعیین مرتب سازی به صورت نزولی اگر پشتش - نبود میشد صعودی
+            string ACWT_Id = "",//جستجو براساس رکورد خاص براساس آی دی
+            int ACWT_Communicate_Type = -1,//جستجو براساس دسته بندی مثل ایمیل، تلفن و وقتی -1 میزاریم یعنی بدون فیلتر
+            string ACWT_Part_Name = "",//جستجو براساس بخش یا قسمت
+            string ACWT_Title = "",//جستجو براساس عنوان خاص
+            string ACWT_Desc = "",//جستجو براساس توضیحات
+            string ACWT_Action_Token = "",//جستجو براساس اقدام انجام شده
+            string ACWT_HR_Answer = "",//جستجو براساس پاسخ منابع انسانی
+            int ACWT_Security = -1,//فیلتر براساس سطح امنیت
+            string ACWT_Managment_Note = "",//جستجو براساس یادداشت مدیریتی
+            string ACWT_Creator_FullName = "",//فیلتر براساس نام کامل ایجاد کننده رکورد
+            string ACWT_Contact_FullName = "",//فیلتر براساس نام کامل شخص مثلا رکورد های مربوط به مریم احمدی
+            int ACWT_Status = -1,//فیلتر براساس وضععیت
+            string PublishDate = "",//فیلتر براساس تاریخ انتشار - شروع
+            string PublishDate_2 = "",//فیلتر براساس تاریخ انتشار - پایان
+            string AdvSearchJson = "",//پارامترهای جستجوی پیشرفته به صورت json-ارسال چندین شرط پیچیده در یک رشته json
+            string IsAdvancedSearch = "0"//مشخص کردن نوع جستجو ساده یا پیشرفته
+            )
+
+        {
+            TempData["row"] = row;//رکوردهای من
+            TempData["sortExpression"] = sortExpression;// مرتب کردن
+            TempData["ACWT_Id"] = ACWT_Id;//جستجو براساس شناسه آی دی براساس رکورد خاص
+            TempData["ACWT_Communicate_Type"] = ACWT_Communicate_Type;//فیلتر براساس نوع خاص
+            TempData["ACWT_Part_Name"] = ACWT_Part_Name;//جستجو براساس بخش یا قسمت
+            TempData["ACWT_Title"] = ACWT_Title;// جستجو براساس عنوان خاص
+            TempData["ACWT_Desc"] = ACWT_Desc;// جستجو براساس توضیحات
+            TempData["ACWT_HR_Answer"] = ACWT_HR_Answer;// جستجو براساس پاسخ منابع انسانی
+            TempData["ACWT_Security"] = ACWT_Security;//فیلتر براساس سطح امنیت
+            TempData["ACWT_Mangment_Note"] = ACWT_Managment_Note;//جستجو براساس یادداشت مدیریتی
+            TempData["ACWT_Creator_FullName"] = ACWT_Creator_FullName;// فیلتر براساس نام ایجاد کننده
+            TempData["ACWT_Contact_FullName"] = ACWT_Contact_FullName;//نام کامل شخص
+            TempData["ACWT_Satatus"] =ACWT_Status;//براساس وضعیت
+            TempData["PublishDate"] = PublishDate;//براساس تاریخ انتشار
+            TempData["PublisDate_2"] = PublishDate_2;//براساس تاریخ پایان
+            TempData["AdvSearchJson"] = AdvSearchJson;//پارامترهای جستجوی پیشرفته Json شرط پیچیده
+            TempData["IsAvancedSearch"] = IsAdvancedSearch;// مشخص کردن نوع جستجو ساده یا پیشرفته
+            string sendSearchDate = "";// برای ذخیره تاریخ به صورت رشته و  کوتاه
+            if (!(PublishDate == "" || PublishDate == null))//اگر خالی نبود بیا داخل که تاریخ رو اول میلادی بعد کوتاه و بعد ذخیره به شکل رشته کنیم
+            {
+                PersianDateTime myPublishDate = PersianDateTime.Parse(PublishDate);
+                DateTime MySearchDate = myPublishDate.ToDateTime();
+                sendSearchDate = MySearchDate.ToShortDateString();
+            }
+            //دقیقا مشابه کاری که برای تاریخ انتشار کردیم برای تاریخ پایان هم می کنیم
+            string sendSearchDate_2 = "";
+            if (!(PublishDate_2 == "" || PublishDate_2 == null))
+            {
+                PersianDateTime myPublishDate_2 = PersianDateTime.Parse(PublishDate_2);
+                DateTime MySearchDate_2 = myPublishDate_2.ToDateTime();
+                sendSearchDate_2 = MySearchDate_2.ToShortDateString();
+            }
+            var Current_User_Id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            bool CanViewAll =
+            Current_User_Id == "77ff95c8-7703-4725-9b6b-f0667fc4a116" ||  //فلاحی
+            Current_User_Id == "8d8f4141-a3ed-44a6-963c-b32d757f0459" ||   //ذوالقدر
+            Current_User_Id == "418c7472-9724-4622-a84d-f911a0c5fa64" ||  //مهندس
+            Current_User_Id == "8a6961fa-6bd9-4857-93f6-aeab69fe4e89"; //واعظی 
+            List<TM_All_Comunicate_With_Therapist_ViewModel> ViewModel = new List<TM_All_Comunicate_With_Therapist_ViewModel>();
+            string MyQuery = " SELECT" +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Id, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Contact_User_Id_Fk, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Part_Name, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Title, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Desc, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Action_Taken, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_HR_Answer, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Security, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Managment_Note, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Status, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Created_Date, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_IsDeleted, " +
+                             " (usr.FirstName + N' ' + usr.LastName) AS ACWT_Creator_FullName, " +
+                             " (usr2.FirstName + N' ' + usr2.LastName) AS ACWT_Contact_FullName " +
+                             " FROM  dbo.TM_All_Comunicate_With_Therapist WITH (NOLOCK) " +
+                             " LEFT JOIN dbo.AspNetUsers usr WITH (NOLOCK) ON dbo.TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk = usr.Id " +
+                             " LEFT JOIN dbo.AspNetUsers usr2 WITH (NOLOCK) ON dbo.TM_All_Comunicate_With_Therapist.ACWT_Contact_User_Id_Fk = usr2.Id " +
+                             " WHERE 1 = 1 ";//فعلا 1 گذاشتیم از نظر منطقی هم موردی نداره جلوتر شرط رو بهش میدیم
+            string where = "";//متغیر برای شرطهامون
+            var sqlParams = new List<object>();//تعریف کردیم چون جلوتر باید اطلاعاتی رو داخلش انتقال بدیم که برای محدود کردن مشاهده رکوردهاست
+
+            if (!CanViewAll)//چک کردن شناسه
+            {
+                MyQuery += "AND TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk=@CurrentUserId";
+                sqlParams.Add(new SqlParameter("@CurrentUserId", Current_User_Id));
+            }
+            if ((ACWT_Id != "") && (ACWT_Id != null))//چک کردن id  که کاربر میزنه
+            {
+                MyQuery += "AND(dno.TM_All_Comunicate_With_Therapist.ACWT_Id=" + ACWT_Id + ")";
+            }
+            if (ACWT_Communicate_Type != -1)// اونی رو بیار که نوع تماسش اینه جست و جو براساس نوع تماس
+            {
+                MyQuery += "AND TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type=" + ACWT_Communicate_Type;
+            }
+            if (ACWT_Security != -1)//اون روی بیار که امنیت محرمانش اینه براساس امنیت
+            {
+                MyQuery += "AND TM_All_Comuicate_With_Therapist.ACWT_Security" + ACWT_Security;
+            }
+            if (ACWT_Status != -1)//براساس وضعیت اونی رو بیار که وضعیتش این
+            {
+                MyQuery += "AND TM_All_comunicate_With_Therapist.ACWT_Status=" + ACWT_Status;
+            }
+            if ((ACWT_Part_Name != "") && (ACWT_Part_Name != null))//اونی رو بیار که واحدش این 
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Part_Name))//چک می کنیم خالی نباشه اگر باشه هم چیزی داخل متغیر شرط نمیریزیم
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Part_Name);//اگر توش مقداری باشه میره توی متد تابع ای که میومد لیست میکرد رشته رو 
+                if (!terms.Any())//خالی نباشه اگر بود باز کاری نمیکنیم
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Part_Name LIKE N'%{term}%')");//برو اونی رو بیار که این مثلا اسم بخشش نرم داره
+                where += $"AND {string.Join(" AND ", conditions)}";//اینجا مورد متغیر بالا رو میایم میریزیم توی این متغیر شرطمون
+            }
+            if ((ACWT_Title != "") && (ACWT_Title == null))// باز هم مثل کد بالا بیا اگر فیلد عنوان خالی نبود برو تو
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Title))//اگر فاصله داشت کاری نکن
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Title);// اجرا متد
+                if (!terms.Any())//خالی باشه هم کاری نکن
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_title LIKE N'%{term}%'");
+                where += $"AND {string.Join("AND", conditions)}";
+            }
+            if ((ACWT_Desc != "") && (ACWT_Desc != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Desc))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Desc);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_DESC LIKE N'%{term}%')");
+                where += $"AND{string.Join("AND", conditions)}";
+            }
+
+            if ((ACWT_Action_Token != "") && (ACWT_Action_Token != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Action_Token))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Action_Token);
+                if (!ACWT_Action_Token.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Action_Token LIKE N'%{term}%')");
+                where += $"AND{string.Join("AND", conditions)}";
+            }
+            if ((ACWT_HR_Answer != "") && (ACWT_HR_Answer != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_HR_Answer))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_HR_Answer);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_HR_Answer LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Managment_Note != "") && (ACWT_Managment_Note != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Managment_Note))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Managment_Note);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Managment_Note LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+
+            if ((ACWT_Contact_FullName != "") && (ACWT_Contact_FullName != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Contact_FullName))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Contact_FullName);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(usr2.FirstName LIKE N'%{term}%' or usr2.LastName like N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Creator_FullName != "") && (ACWT_Creator_FullName != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Creator_FullName))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Creator_FullName);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(usr.FirstName LIKE N'%{term}%' or usr.LastName like N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+            if (sendSearchDate != "")
+            {
+                MyQuery += $"AND CAST(dbo.TM_All_Comunicate_With_Therapist.ACWT_Creator_Date as DATE) >= '{sendSearchDate}'";
+            }
+            if (sendSearchDate_2 != "")
+            {
+                MyQuery += $"AND CAST(dbo.TM_All_Comunicate_With_Therapist.ACWT_Creator_Date as DATE) <='{sendSearchDate_2}'";
+            }
+
+            //توی این خط میریم میگیم که رکوردهایی که حذف نشده رو بیار و نمایش بده
+            MyQuery += " AND dbo.TM_All_Comunicate_With_Therapist.ACWT_IsDeleted = 0 ";
+            //بعد اتمام این جستجوها و میایم هر چی تا الان داخل  where جابجا کردیم رو اضافه میکنیم به کوئریمون که داخل متغیر MyQuery هستش
+            MyQuery += where;
+
+            var filterMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ACWT_Id"] = "TM_All_Comunicate_With_Therapist.ACWT_Id",
+                ["ACWT_Communicate_Type"] = "TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type",
+                ["ACWT_Part_Name"] = "TM_All_Comunicate_With_Therapist.ACWT_Part_Name",
+                ["ACWT_Title"] = "TM_All_Comunicate_With_Therapist.ACWT_Title",
+                ["ACWT_Desc"] = "TM_All_Comunicate_With_Therapist.ACWT_Desc",
+                ["ACWT_Action_Taken"] = "TM_All_Comunicate_With_Therapist.ACWT_Action_Taken",
+                ["ACWT_HR_Answer"] = "TM_All_Comunicate_With_Therapist.ACWT_HR_Answer",
+                ["ACWT_Security"] = "TM_All_Comunicate_With_Therapist.ACWT_Security",
+                ["ACWT_Managment_Note"] = "TM_All_Comunicate_With_Therapist.ACWT_Managment_Note",
+                ["ACWT_Status"] = "TM_All_Comunicate_With_Therapist.ACWT_Status",
+                ["ACWT_Created_Date"] = "TM_All_Comunicate_With_Therapist.ACWT_Created_Date",
+                ["ACWT_Creator_FullName"] = "(usr.FirstName + N' ' + usr.LastName)",
+                ["ACWT_Contact_FullName"] = "(usr2.FirstName + N' ' + usr2.LastName)"
+            };
+            int pIndex = 0;
+            //اگر AdvSearchJson من خالی بود این شرط برقرار نشه 
+            if (!string.IsNullOrWhiteSpace(AdvSearchJson))
+            {
+                try
+                {
+                    var rules = Newtonsoft.Json.JsonConvert.DeserializeObject<List<AdvRule>>(AdvSearchJson) ?? new List<AdvRule>();
+                    foreach (var r in rules)
+                    {
+                        //اگر یکی هم خالی بود برو خط پایینش
+                        if (string.IsNullOrWhiteSpace(r.col) || string.IsNullOrWhiteSpace(r.op) || string.IsNullOrWhiteSpace(r.val) || string.IsNullOrWhiteSpace(r.type)) continue;
+                        //اگر پیدا نشد برو اجرا شو پیدا شد اجرا نشو  
+                        if (!filterMap.TryGetValue(r.col, out var colExpr)) continue;
+                        //عملگر اگر empty بود
+                        if (r.op == "[empty]")
+                        {
+                            MyQuery += $" AND ( {colExpr} IS NULL OR LTRIM(RTRIM(CONVERT(nvarchar(4000), {colExpr}))) = N'' ) ";
+                            continue;
+                        }
+                        if (r.op == "[nonempty]")
+                        {
+                            MyQuery += $" AND ( {colExpr} IS NOT NULL AND LTRIM(RTRIM(CONVERT(nvarchar(4000), {colExpr}))) <> N'' ) ";
+                            continue;
+                        }
+                        if (string.IsNullOrWhiteSpace(r.val)) continue;
+                        string paramName = "@p" + pIndex++;//برای هر فیلتر نیاز به یک پارامتر جدا هست این اونجا به کارمون میاد
+                        if (string.Equals(r.type, "data", StringComparison.OrdinalIgnoreCase))//equals  که میاد میبینه دو مقدار مشابه هم هستند. و به واسطه وجود stringComparison  سبب شده تا کوچ و بزرگ بودن این مقدار اختلالی وارد نکن توی عملیات
+                        {
+                            string miladiDate = "";
+                            if (!(r.val == "" || r.val == null))
+                            {
+                                PersianDateTime MymiladiDate = PersianDateTime.Parse(r.val);
+                                DateTime MySearchmiladiDate;
+                                MySearchmiladiDate = MymiladiDate.ToDateTime();
+                                miladiDate = MySearchmiladiDate.ToShortDateString();
+                            }
+                            MyQuery += BuildDateCondition(colExpr, r.op, paramName);
+                            sqlParams.Add(new SqlParameter(paramName, r.val));
+                            continue;
+                        }
+                        if (string.Equals(r.type, "number", StringComparison.OrdinalIgnoreCase))
+                        {
+                            MyQuery += BuildNumberCondition(colExpr, r.op, paramName);
+                            sqlParams.Add(new SqlParameter(paramName, r.val));
+                            continue;
+                        }
+                        if (string.Equals(r.type, "select", StringComparison.OrdinalIgnoreCase))
+                        {
+                            MyQuery += BuildSelectCondition(colExpr, r.op, paramName);
+                            sqlParams.Add(new SqlParameter(paramName, r.val));
+                            continue;
+                        }
+                        if (string.Equals(r.type, "string", StringComparison.OrdinalIgnoreCase))
+                        {
+                            MyQuery += BuildStringCondition(colExpr, r.op, paramName);
+                            sqlParams.Add(new SqlParameter(paramName, r.val));
+                            continue;
+                        }
+
+                    }
+
+
+                }
+                catch
+                {
+                }
+
+            }
+
+            string MyQuery2 = MyQuery;
+            var sortMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["ACWT_Id"] = "TM_All_Comunicate_With_Therapist.ACWT_Id",
+                ["ACWT_Communicate_Type"] = "TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type",
+                ["ACWT_Part_Name"] = "TM_All_Comunicate_With_Therapist.ACWT_Part_Name",
+                ["ACWT_Title"] = "TM_All_Comunicate_With_Therapist.ACWT_Title",
+                ["ACWT_Desc"] = "TM_All_Comunicate_With_Therapist.ACWT_Desc",
+                ["ACWT_Action_Taken"] = "TM_All_Comunicate_With_Therapist.ACWT_Action_Taken",
+                ["ACWT_HR_Answer"] = "TM_All_Comunicate_With_Therapist.ACWT_HR_Answer",
+                ["ACWT_Security"] = "TM_All_Comunicate_With_Therapist.ACWT_Security",
+                ["ACWT_Managment_Note"] = "TM_All_Comunicate_With_Therapist.ACWT_Managment_Note",
+                ["ACWT_Status"] = "TM_All_Comunicate_With_Therapist.ACWT_Status",
+                ["ACWT_Created_Date"] = "TM_All_Comunicate_With_Therapist.ACWT_Created_Date",
+                ["WFA_Creator_Full_Name"] = "(usr.FirstName + N' ' + usr.LastName)",
+                ["ACWT_Contact_FullName"] = "(usr2.FirstName + N' ' + usr2.LastName)"
+            };
+
+            string orderByClause;
+            {
+                var fallback = "dbo.TM_All_Comunicate_With_Therapist.ACWT_Created_Date DESC";//اگر کاربر فیلدی برای مرتب سازی انتخاب نکند به طور پیش فرض براساس تاریخ و به صورت نزولی عملیات انجام میشود 
+                if (!string.IsNullOrWhiteSpace(sortExpression))
+                {
+                    bool desc = sortExpression.StartsWith("-");
+                    string key = sortExpression.TrimStart('-');
+                    if (sortMap.TryGetValue(key, out var expr))
+                        orderByClause = $"ORDER BY {expr} {(desc ? "DESC" : "ASC")}";
+                    else
+                        orderByClause = $"ORDER BY {fallback}";
+
+
+
+                }
+                else
+                    orderByClause = $"ORDER BY {fallback}";
+
+            }
+            if (row > 0)
+            {
+                int offset = ((page - 1) * row);
+                MyQuery += orderByClause;
+                MyQuery += $" OFFSET {offset} ROWS FETCH NEXT {row} ROWS ONLY ";
+            }
+            var MySamplesLists = _context.TM_All_Comunicate_With_Therapist_ViewModel.FromSql(MyQuery, sqlParams.ToArray()).ToList();//using Microsoft.EntityFrameworkCore;گرفتن تعداد رکوردهای اون صفحه
+            int TotalCount = _context.TM_All_Comunicate_With_Therapist_ViewModel.FromSql(MyQuery2, sqlParams.ToArray()).Count();//گرفتن کل تعداد رکوردها
+            foreach (var item in MySamplesLists)
+            {
+                TM_All_Comunicate_With_Therapist_ViewModel VM = new TM_All_Comunicate_With_Therapist_ViewModel()
+                {
+                    ACWT_Id = item.ACWT_Id,
+                    ACWT_Contact_User_Id_Fk = item.ACWT_Contact_User_Id_Fk,
+                    ACWT_Communicate_Type = item.ACWT_Communicate_Type,
+                    ACWT_Part_Name = item.ACWT_Part_Name,
+                    ACWT_Title = item.ACWT_Title,
+                    ACWT_Desc = item.ACWT_Desc,
+                    ACWT_Action_Taken = item.ACWT_Action_Taken,
+                    ACWT_HR_Answer = item.ACWT_HR_Answer,
+                    ACWT_Security = item.ACWT_Security,
+                    ACWT_Managment_Note = item.ACWT_Managment_Note,
+                    ACWT_Status = item.ACWT_Status,
+                    ACWT_Creator_User_Id_Fk = item.ACWT_Creator_User_Id_Fk,
+                    ACWT_Created_Date = item.ACWT_Created_Date,
+                    ACWT_IsDeleted = item.ACWT_IsDeleted,
+                    ACWT_Creator_FullName = item.ACWT_Creator_FullName,
+                    ACWT_Contact_FullName = item.ACWT_Contact_FullName
+                };
+                ViewModel.Add(VM);
+            }
+            //مربوط به دکمه صفحه که بعد محاسبه چندتا صفحه هست و چندتا دکمه بره زیر صفحه
+            ViewBag.listofrecord = new TM_All_Comunicate_With_Therapist_ViewModel_pagging
+            {
+                pagginglists = ViewModel,
+                CurrentPage = page
+            };
+            ViewBag.query_count = TotalCount;
+            bool hasRemainder = TotalCount % 50 != 0;
+
+            if (hasRemainder)
+                ViewBag.query_page_count = TotalCount / 50 + 1;
+            else
+                ViewBag.query_page_count = TotalCount / 50;
+            var areaName = string.Empty;
+            object area = null;
+            if (RouteData.Values.TryGetValue("area", out area))
+            {
+                areaName = area.ToString();
+            }
+
+            //تولید شماره کد برای فرم ، هر فرم یک شماره ای داره و این قسمت برای تولید شماره برای این فرم هست 
+            var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+            ViewBag.Form_Code = Form_Code;
+
+            return View();
+        }
+        private IEnumerable<string> ParsePlusQuery(string query)
+        {
+            return query.Split('+')
+                            .Select(t => t.Trim())
+                            .Where(t => !string.IsNullOrEmpty(t));
+        }
+        public class AdvRule
+        {
+            public string col { get; set; }//ستون
+            public string op { get; set; }//عملگر(=، contains، >، ...)
+            public string val { get; set; }//مقدار جستجو
+            public string type { get; set; }// نوع داده (string، number، date، select)
+        }
+
+        private string BuildDateCondition(string colExpr, string op, string p)// برای ستون datetime
+        {
+            switch (op)
+            {
+                case "=": return $"AND (CAST({colExpr} as date) = CAST ({p} as date))";//مساوی بود
+                case "<": return $"AND (CAST({colExpr} as date) < CAST({p} as date))";// بزرگتر
+                case ">": return $"AND (CAST({colExpr} as date)> CAST({p} as date))";//کوچکتر
+                default: return $"AND (CAST({colExpr} as date) = CAST({p} as date))";//پیش فرض روی مساوی است
+            }
+        }
+        private string BuildSelectCondition(string colExpr, string op, string p)//برای select کردن 
+        {
+            switch (op)
+            {
+                case "=": return $"AND ({colExpr} = {p})";
+                case "!": return $"AND ({colExpr} <> {p})";
+                default: return $"AND ({colExpr} = {p})";
+            }
+
+        }
+        private string BuildNumberCondition(string colExpr, string op, string p)//برای زمانی که عددی بود مقایسه 
+        {
+            switch (op)
+            {
+                case "=": return $"AND ({colExpr} ={p}) ";
+                case "!": return $"AND ({colExpr} <> {p})";
+                case "<": return $"AND ({colExpr} < {p})";
+                case ">": return $"AND ({colExpr} > {p})";
+                case "<=": return $"AND ({colExpr} <= {p})";
+                case ">=": return $"AND ({colExpr} >= {p})";
+                case "*": return $"AND (CONVERT(nvarchar(4000),{colExpr}) LIKE N'%'+{p}+N'%')";
+                default: return $"AND ({colExpr} ={p}) ";
+
+            }
+        }
+
+        private string BuildStringCondition(string colExpr, string op, string p)
+        {
+            switch (op)
+            {
+                case "*": return $"AND ({colExpr} LIKE N'%'+{p}+N'%')";
+                case "=": return $"AND ({colExpr} ={p}) ";
+                case "!": return $"AND ({colExpr} <> {p})";
+                case "{": return $"AND ({colExpr} LIKE {p} + N'%')";
+                case "}": return $"AND ({colExpr} LIKE N'%' + {p})";
+                case "rgx": return $"AND ({colExpr} LIKE N'%' +{p} +N'%')";
+                default: return $"AND ({colExpr} LIKE N'%'+{p}+N'%')";
+
+            }
+        }
+        [Authorize(Policy = ConstantPolicies.DynamicPermission)]//using Microsoft.AspNetCore.Authorization; برای احراز هویت//using HamiranTS.Areas.Admin.Data; برای اکانتها که کدوم اکانت 
+        [DisplayName("ثبت تماسها و صحبتها با روانشناس")]
+        public IActionResult Add_Show_All_Comunicate_With_Therapist()
+        {///گرفتن اسامی
+            ViewBag.PersonnelFullName = _context.AspNetUsers.Select(a => new SelectListItem { Value = a.Id, Text = a.FirstName + " " + a.LastName }).ToList();
+            //using Microsoft.AspNetCore.Mvc.Rendering;
+
+            return View();
+
+        }
+        [HttpPost]
+        public async Task<IActionResult> Add_Save_All_Comunicate_With_Therapist(TM_All_Comunicate_With_Therapist_ViewModel viewModel)
+        {
+            if (!ModelState.IsValid)
+                return Json("0");
+
+            //برای رکورد ساختن توی جدول دیتابیس نیاز به این خطه
+            TM_All_Comunicate_With_Therapist model = new TM_All_Comunicate_With_Therapist()
+            {
+                ACWT_Created_Date = DateTime.Now,// تاریخ از سیستم گرفته میشه تا دقیق تر باشه به دور از دستکاری
+                ACWT_Creator_User_Id_Fk = User.FindFirstValue(ClaimTypes.NameIdentifier),//شناسه کاربر
+                ACWT_Contact_User_Id_Fk = viewModel.ACWT_Contact_User_Id_Fk,// شناسه تماس گیرنده
+                ACWT_Communicate_Type = viewModel.ACWT_Communicate_Type,//نوع تماس
+                ACWT_Part_Name = viewModel.ACWT_Part_Name,//بخش
+                ACWT_Title = viewModel.ACWT_Title,//عنوان
+                ACWT_Desc = viewModel.ACWT_Desc,//توضیحات
+                ACWT_Action_Taken = viewModel.ACWT_Action_Taken,//اقدامات انجام شده
+                ACWT_HR_Answer = viewModel.ACWT_HR_Answer,//پاسخ منابع انسانی
+                ACWT_Security = viewModel.ACWT_Security,//درجه محرمانگیش
+                ACWT_Managment_Note = viewModel.ACWT_Managment_Note,//یادداشت مدیریت
+                ACWT_Status = 1,//وضعیت به طور ثابت 1 فعاله
+                ACWT_IsDeleted = false// آیا حذف شده که میشه خیر
+            };
+            //رکوردی که تا الان جمع اوری شده داخل حافظه میره اما این خط ذخیره نمیشه 
+            await _context.TM_All_Comunicate_With_Therapist.AddAsync(model);
+            await _context.SaveChangesAsync();//حالا اینجا میگیم ذخیره کن 
+            var userId = model.ACWT_Creator_User_Id_Fk;//گرفتن شناسه کاربر سازنده
+            var user = _context.AspNetUsers.Where(u => u.Id == userId).Select(u => new { u.FirstName, u.LastName }).FirstOrDefault();//پیدا کردن نام و نام خانوادگی کاربر
+            int MaxId = model.ACWT_Id;// گرفتن id  که دیتابیس اضافه کرده 
+            var areaName = string.Empty;
+            object area = null;
+
+            if (RouteData.Values.TryGetValue("area", out area))//using Microsoft.AspNetCore.Routing;
+            {
+                areaName = area.ToString();
+            }
+            var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+            string Comment = "در تاریخ " + ConvertMiladiToShamsi(DateTime.Now, "yyyy/MM/dd") + " ساعت " + ConvertMiladiToShamsi(DateTime.Now, "h:mm:ss") + " " + ConvertMiladiToShamsi(DateTime.Now, " tt") + "   توسط کاربر  " + user.FirstName + " " + user.LastName + "  اطلاعات ثبت شد ";
+            _repository.Insert_AllHistory(Form_Code,Comment,MaxId,User.FindFirstValue(ClaimTypes.NameIdentifier));
+            return Json("1");
+        }
+        public DateTime ConvertShamsiToMiladi(string Date)//شمسی به میلادی
+        {
+            PersianDateTime persianDateTime = PersianDateTime.Parse(Date);
+            return persianDateTime.ToDateTime();
+        }
+        public string ConvertMiladiToShamsi(DateTime? Date, string Format)//میلادی به شمسی با قالب تعیین شده که با توجه به متغیر فرمت اوکی میشه
+        {
+            PersianDateTime persionDateTime = new PersianDateTime(Date);
+            return persionDateTime.ToString(Format);
+        }
+
+
+        [Authorize(Policy = ConstantPolicies.DynamicPermission)]
+        [DisplayName("ویرایش تماسها و صحبتها با روانشناس")]
+        [HttpGet]
+        public IActionResult Edit_Show_All_Comunicate_With_Therapist(int ACWT_Id)
+        {
+            var Model_Info = _context.TM_All_Comunicate_With_Therapist.FromSql("select * from TM_All_Comunicate_With_Therapist WITH (NOLOCK) where ACWT_Id={0}", ACWT_Id).FirstOrDefault();
+
+
+            TM_All_Comunicate_With_Therapist_ViewModel OldViewModel = new TM_All_Comunicate_With_Therapist_ViewModel()
+            {
+                ACWT_Id = Model_Info.ACWT_Id,
+                ACWT_Contact_User_Id_Fk = Model_Info.ACWT_Contact_User_Id_Fk,
+                ACWT_Communicate_Type = Model_Info.ACWT_Communicate_Type,
+                ACWT_Part_Name = Model_Info.ACWT_Part_Name,
+                ACWT_Title = Model_Info.ACWT_Title,
+                ACWT_Desc = Model_Info.ACWT_Desc,
+                ACWT_Action_Taken = Model_Info.ACWT_Action_Taken,
+                ACWT_HR_Answer = Model_Info.ACWT_HR_Answer,
+                ACWT_Security = Model_Info.ACWT_Security,
+                ACWT_Managment_Note = Model_Info.ACWT_Managment_Note,
+                ACWT_Status = Model_Info.ACWT_Status,
+                ACWT_Creator_User_Id_Fk = Model_Info.ACWT_Creator_User_Id_Fk,
+                ACWT_Created_Date = Model_Info.ACWT_Created_Date,
+                ACWT_IsDeleted = Model_Info.ACWT_IsDeleted
+            };
+
+            ViewBag.PersonnelFullName = _context.AspNetUsers.Select(a => new SelectListItem { Value = a.Id, Text = a.FirstName + " " + a.LastName }).ToList();
+            ViewBag.IsManagemet = 0;
+            //اگر کاربر شناسش مقدار پایین بود مدیره
+            if (User.FindFirstValue(ClaimTypes.NameIdentifier) == "418c7472-9724-4622-a84d-f911a0c5fa64")
+            { ViewBag.IsManagemet = 1; }
+
+            return View(OldViewModel);//رکوردهایی که بالاتر اوکی شدن بره تو ویو
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Edit_Save_All_Comunicate_With_Therapist(TM_All_Comunicate_With_Therapist_ViewModel NModel)
+        {
+            var record = _context.TM_All_Comunicate_With_Therapist.Where(x=> x.ACWT_Id ==NModel.ACWT_Id).FirstOrDefault();
+            if (record == null)
+                return Json("0");
+            bool is_change_status = false;
+            List<string> change = new List<string>();
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var user = _context.UsersProperties.FromSql("select * from dbo.AspNetUsers WITH (NOLOCK) where ID={0}", userId).First();
+            if (ModelState.IsValid)
+            {
+                if (record.ACWT_Contact_User_Id_Fk != NModel.ACWT_Contact_User_Id_Fk)
+                {
+                    var oldPersonnel = _context.AspNetUsers.Where(a=> a.Id ==record.ACWT_Contact_User_Id_Fk).Select(a=> new { a.FirstName,a.LastName}).FirstOrDefault();
+                    var newPersonnel = _context.AspNetUsers.Where(a => a.Id == NModel.ACWT_Contact_User_Id_Fk).Select(a => new { a.FirstName, a.LastName }).FirstOrDefault();
+
+                    string oldPersonnel_FullName = oldPersonnel == null ? " " : $"{oldPersonnel.FirstName} {oldPersonnel.LastName}";
+                    string newPersonnel_FullName = newPersonnel == null ? " " : $"{newPersonnel.FirstName} {newPersonnel.LastName}";
+
+                    change.Add(" نام شخص تماس گیرنده از" + oldPersonnel_FullName + " به " + newPersonnel_FullName);
+                }
+
+                if (record.ACWT_Communicate_Type != NModel.ACWT_Communicate_Type)
+                {
+                    string oldCommunicateTypeText = "";
+                    string newCommunicateTypeText = "";
+
+                    if (record.ACWT_Communicate_Type == 0)
+                        oldCommunicateTypeText = "حضوری";
+                    else if (record.ACWT_Communicate_Type == 1)
+                        oldCommunicateTypeText = "تلفنی";
+                    else if (record.ACWT_Communicate_Type == 2)
+                        oldCommunicateTypeText = "ارسال پیام";
+
+                    if (NModel.ACWT_Communicate_Type == 0)
+                        newCommunicateTypeText = "حضوری";
+                    else if (NModel.ACWT_Communicate_Type == 1)
+                        newCommunicateTypeText = "تلفنی";
+                    else if (NModel.ACWT_Communicate_Type == 2)
+                        newCommunicateTypeText = "ارسال پیام";
+
+                    change.Add(" نوع گفت و گو از" + oldCommunicateTypeText + " به " + newCommunicateTypeText);
+                }
+                if (record.ACWT_Part_Name != NModel.ACWT_Part_Name)
+                    change.Add("نام واحد از" + record.ACWT_Part_Name + " به " + NModel.ACWT_Part_Name);
+
+
+                if (record.ACWT_Title != NModel.ACWT_Title)
+                    change.Add("موضوع از" + record.ACWT_Title + " به " + NModel.ACWT_Title);
+
+
+                if (record.ACWT_Desc != NModel.ACWT_Desc)
+                    change.Add(" توضیحات از" + record.ACWT_Desc + " به " + NModel.ACWT_Desc);
+
+                if (record.ACWT_Action_Taken != NModel.ACWT_Action_Taken)
+                    change.Add(" اقدامات انجام شده از" + record.ACWT_Action_Taken + " به " + NModel.ACWT_Action_Taken);
+
+                if (record.ACWT_HR_Answer != NModel.ACWT_HR_Answer)
+                    change.Add(" پاسخ منابع انسانی از" + record.ACWT_HR_Answer + " به " + NModel.ACWT_HR_Answer);
+
+                if (record.ACWT_Action_Taken != NModel.ACWT_Action_Taken)
+                    change.Add(" اقدامات انجام شده از" + record.ACWT_Action_Taken + " به " + NModel.ACWT_Action_Taken);
+                if (record.ACWT_Security != NModel.ACWT_Security)
+                {
+                    string oldSecurityText = "";
+                    string newSecurityText = "";
+                    if (record.ACWT_Security == false)
+                        oldSecurityText = "عادی";
+                    else if (record.ACWT_Security == true)
+                        oldSecurityText = "محرمانه";
+                    
+                         if (NModel.ACWT_Security == false)
+                        newSecurityText = "عادی";
+                    else if (NModel.ACWT_Security == true)
+                        newSecurityText = "محرمانه";
+
+                    change.Add(" محرمانگی از" + oldSecurityText + " به " + newSecurityText);
+                }
+                if (record.ACWT_Managment_Note != NModel.ACWT_Managment_Note)
+                    change.Add(" نظر مدیریت از" + record.ACWT_Managment_Note + " به " + NModel.ACWT_Managment_Note);
+
+                if (record.ACWT_Status != NModel.ACWT_Status)
+                {
+                    string oldStatusText = "";
+                    string newStatusText = "";
+
+                    if (record.ACWT_Status == 1)
+                        oldStatusText = "ثبت اولیه";
+                    else if (record.ACWT_Status == 2)
+                        oldStatusText = "در حال بررسی";
+                    else if (record.ACWT_Status == 3)
+                        oldStatusText = "انجام شد";
+
+
+                    if (NModel.ACWT_Status == 1)
+                        newStatusText = "ثبت اولیه";
+                    else if (NModel.ACWT_Status == 2)
+                        newStatusText = "در حال بررسی";
+                    else if (NModel.ACWT_Status == 3)
+                        newStatusText = "انجام شد";
+
+
+                    change.Add(" وضعیت  از" + oldStatusText + " به " + newStatusText);
+                    is_change_status = true;
+                }
+
+                if (change.Count > 0)
+                {
+                    string ch = "";
+                    for (int j = 0; j < change.Count; ++j)
+                    {
+                        if (j == 0)
+                            ch += change[0];
+                        else
+                            ch += " , " + change[j];
+                    }
+                    var areaName = string.Empty;
+                    object area = null;
+                    if (RouteData.Values.TryGetValue("area", out area))
+                    {
+                        areaName = area.ToString();
+                    }
+
+                    //گرفتن کد فرم برای ثبت تاریخچه نیازه
+                    var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+                    //محتوای تغییرات با تاریخ و نام اعلام میش
+                    string Comment = "در تاریخ " + ConvertMiladiToShamsi(DateTime.Now, "yyyy/MM/dd") + " ساعت " + ConvertMiladiToShamsi(DateTime.Now, "h:mm:ss") + " " + ConvertMiladiToShamsi(DateTime.Now, " tt") + "   توسط کاربر  " + user.FirstName + " " + user.LastName + "  فیلدهای  " + ch + " تغییر یافت ";
+                    //اگر تغییرات بود
+                    if (is_change_status == true)
+                        _repository.ChangeStatus(Form_Code, NModel.ACWT_Id, User.FindFirstValue(ClaimTypes.NameIdentifier), record.ACWT_Status, NModel.ACWT_Status);
+
+                    _repository.Insert_AllHistory(Form_Code, Comment, NModel.ACWT_Id, User.FindFirstValue(ClaimTypes.NameIdentifier));
+                }
+                if (record != null)
+                {
+                    record.ACWT_Contact_User_Id_Fk = NModel.ACWT_Contact_User_Id_Fk;
+                    record.ACWT_Communicate_Type = NModel.ACWT_Communicate_Type;
+                    record.ACWT_Part_Name = NModel.ACWT_Part_Name;
+                    record.ACWT_Title = NModel.ACWT_Title;
+                    record.ACWT_Desc = NModel.ACWT_Desc;
+                    record.ACWT_Action_Taken = NModel.ACWT_Action_Taken;
+                    record.ACWT_HR_Answer = NModel.ACWT_HR_Answer;
+                    record.ACWT_Security = NModel.ACWT_Security;
+                    record.ACWT_Managment_Note = NModel.ACWT_Managment_Note;
+                    record.ACWT_Status = NModel.ACWT_Status;
+                }
+                await _context.SaveChangesAsync();
+
+                return Json("1");
+            }
+            else
+            {
+                return Json("0");
+            }
+        }
+        [HttpGet]
+        public IActionResult History_All_Comunicate_With_Therapist(int ACWT_Id)
+        {
+            var areaName = string.Empty;
+            object area = null;
+            if (RouteData.Values.TryGetValue("area", out area))
+            {
+                areaName = area.ToString();
+            }
+            var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+            var ViewModel = _repository.GetAll_History(Form_Code, ACWT_Id);
+            ViewBag.records = ViewModel;
+            ViewBag.prj = ACWT_Id;
+            return View();
+        }
+        public IActionResult Show_StatusHistory(int Id)
+        {
+            var areaName = string.Empty;
+            object area = null;
+            //صدا زده شده یا نه
+            //TryGetValue  دو تا کار انجام میده یک بررسی که ایا مقدار هست یا نه و ذخیره مقدار 
+            if (RouteData.Values.TryGetValue("area", out area))
+            {
+                areaName = area.ToString();
+            }
+            var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+            var ViewModel = _repository.GetAll_ChangeStatus(Form_Code, Id);
+            ViewBag.records = ViewModel;
+            string MyQuery1 = " select * from TM_All_Comunicate_With_Therapist with(nolock) where ACWT_Id=" + Id + " ";
+            var prj = _context.TM_All_Comunicate_With_Therapist.FromSql(MyQuery1).FirstOrDefault();
+            ViewBag.prj = prj.ACWT_Id;
+            return View();
+        }
+
+        public IActionResult LoadFiles_All_Comunicate_With_Therapist(int Id, string Title)
+        {
+            ViewBag.Id = Id;
+            ViewBag.Title = Title;
+            return PartialView();
+
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> UploadFileIndex_Save(IEnumerable<IFormFile> files, long Comunicate_With_Therapist_Id_Upload, string Comunicate_With_Therapist_title, string Files_Desc)//using Microsoft.AspNetCore.Http;
+        {
+            foreach (var item in files)
+            {
+                string PathInConfig = System.IO.File.ReadAllText(@"wwwroot/Setting/config44.txt");
+                var UPloadsRootFolder = Path.Combine(PathInConfig, Comunicate_With_Therapist_Id_Upload.ToString());//using  System.IO;
+
+                if (!Directory.Exists(UPloadsRootFolder))
+                    Directory.CreateDirectory(UPloadsRootFolder);
+
+                if (item != null)
+                {//پسوند فایل رو میگیریم
+                    string FileExtension = Path.GetExtension(item.FileName);
+                    //برای جلوگیری از تداخل اسم ها از Guid استفاده کردیم پسوند هم میزاره
+                    string NewFileName = String.Concat(Guid.NewGuid().ToString(), FileExtension);
+                    var path = Path.Combine(UPloadsRootFolder, NewFileName);//ساخت مسیر کامل فایل 
+                    using (var strem = new FileStream(path, FileMode.Create))//میسازه یا روش مجدد ذخیره میکنه بازنویسی
+                    {
+                        await item.CopyToAsync(strem);
+                        SetAttachments(Comunicate_With_Therapist_Id_Upload, item.FileName, NewFileName, Files_Desc);
+
+                    }
+                }
+
+
+            }
+            return new JsonResult("1");
+        }
+
+        public IActionResult SetAttachments(long? Comunicate_With_Therapist_Id_Upload, string File_Name, string New_File_Name, string Desc)
+        {
+            var sql_11 = @"insert into [TM_All_Comunicate_With_Therapist_Attachments] (
+                                                                 Att_Master_Id_Fk,
+                                                                 Att_File_Name,
+                                                                 Att_File_Type,
+                                                                 Att_File_Link,
+                                                                 Att_Description,
+                                                                 Att_Date,
+                                                                 Att_User_Id_Fk,
+                                                                 Att_IsDeleted
+                                                                 )   values  (
+                                                                 @Att_Master_Id_Fk,
+                                                                 @Att_File_Name,
+                                                                 @Att_File_Type,
+                                                                 @Att_File_Link,
+                                                                 @Att_Description,
+                                                                 @Att_Date,
+                                                                 @Att_User_Id_Fk,
+                                                                 @Att_IsDeleted
+                                                                ) ";
+            _context.Database.ExecuteSqlCommand(
+               sql_11,
+               new SqlParameter("@Att_Master_Id_Fk", Comunicate_With_Therapist_Id_Upload),
+               //یه توضیح برای درک دوتا علامت سوال. اگر بود مقدار قبل دو علامت سوال نبود مقدار بعد دو علامت سوال
+               new SqlParameter("@Att_File_Name", File_Name ?? (object)DBNull.Value),
+               new SqlParameter("@Att_File_Type", File_Name ?? (object)DBNull.Value),
+               new SqlParameter("@Att_File_Link", New_File_Name),
+               new SqlParameter("@Att_Description", Desc ?? (object)DBNull.Value),
+               new SqlParameter("@Att_Date", DateTime.Now),
+               new SqlParameter("@Att_User_Id_Fk", User.FindFirstValue(ClaimTypes.NameIdentifier)),
+               new SqlParameter("@Att_IsDeleted", false)
+               );
+            return Json("1");
+        }
+
+        public IActionResult ShowAttachmentsListPopup(int Id)
+        {
+            TM_All_Comunicate_With_Therapist_Attachments_List_Query_ViewModel ViewModel = new TM_All_Comunicate_With_Therapist_Attachments_List_Query_ViewModel();
+            string MyQuery = "";
+            MyQuery = "select  " +
+               "ACWT_Att.Att_Id" +
+               ",ACWT_Att.Att_File_Name" +
+               ",ACWT_Att.Att_File_Type" +
+               ",ACWT_Att.Att_File_Link" +
+               ",ACWT_Att.Att_Description" +
+               ",ACWT_Att.Att_Date" +
+               ",ACWT_Att.Att_User_Id_Fk" +
+               ",ACWT_Att.Att_Master_Id_Fk" +
+               ",ACWT_Att.Att_IsDeleted" +
+               ",CONCAT(usr.FirstName,' ',usr.LastName)  as User_Full_Name" +
+               " from dbo.TM_All_Comunicate_With_Therapist_Attachments ACWT_Att WITH (NOLOCK) " +
+               " left join AspNetUsers usr WITH (NOLOCK) on ACWT_Att.Att_User_Id_Fk=usr.Id " +
+               " where  ACWT_Att.Att_Master_Id_Fk=" + Id + " and ACWT_Att.Att_IsDeleted=0 order by Att_Date ";
+            var Info = _context.TM_All_Comunicate_With_Therapist_ViewModel.FromSql(" SELECT" +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Id, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Contact_User_Id_Fk, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Part_Name, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Title, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Desc, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Action_Taken, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_HR_Answer, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Security, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Managment_Note, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Status, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_Created_Date, " +
+                            " TM_All_Comunicate_With_Therapist.ACWT_IsDeleted, " +
+                            " '' AS ACWT_Creator_FullName, " +
+                            " '' AS ACWT_Contact_FullName " +
+                            " FROM  dbo.TM_All_Comunicate_With_Therapist WITH (NOLOCK) " +
+                            " where TM_All_Comunicate_With_Therapist.ACWT_Id={0}", Id).FirstOrDefault();
+
+
+            ViewBag.id = Info.ACWT_Id;
+            return View(ViewModel);
+        }
+
+        public async Task<IActionResult> DownloadTaskAttachments(long id)
+        {
+            string PathInConfig = "";
+            using (StreamReader sr = new StreamReader("wwwroot/Setting/config44.txt"))
+            {
+                string line;
+                Int32 ctn = 0;
+
+                while ((line = sr.ReadLine()) != null)
+                {
+                    if (ctn == 0)
+                    {
+                        PathInConfig = line;
+                        ViewBag.text_line = line;
+                    }
+                    ctn++;
+                }
+
+            }
+            //منتظر بمون تا ایان عملیات تموم بشه، ولی در این مدت سرور بیکار نمونه await 
+            //از FindAsync استفاده شده چون آیدی (کلید اصلی) رکورد رو داشتیم و این متد  سریع ترین راه برای پیدا کردن رکورد با کلید اصلیه اول حافظه چک میشه بعد دیتابیس
+            var Attachments = await _context.TM_All_Comunicate_With_Therapist_Attachments.FindAsync(id);
+            if (Attachments == null)
+                return NotFound();
+            var Path = $"{PathInConfig + "/" + Attachments.Att_Master_Id_Fk + "/" + Attachments.Att_File_Link}";
+            string fn = "";
+            string tfn = "";
+            string filePath = Path;
+            //پسوند رو از فایل و مسیر فایل جدا میکنه 
+            string[] spfilePath = filePath.Split(".");
+            if (spfilePath[1] == "pdf")
+            {
+                fn = "file1.pdf";
+                tfn = "application/pdf";
+            }
+            else if (spfilePath[1] == "doc" || spfilePath[1] == "docx")
+            {
+                var Path2 = $"{PathInConfig + "/" + Attachments.Att_Master_Id_Fk + "/" + Attachments.Att_Master_Id_Fk.ToString() + ".pdf"}";
+                if (!Directory.Exists(Path2))
+                {
+                    Word._Application application = new Word.Application();//using Word = Microsoft.Office.Interop.Word;
+
+                    application.Visible = false;
+                    object missing = System.Reflection.Missing.Value;
+                    object isVisible = true;
+                    object readOnly = false;
+                    //تبدیل ورد به پیدی اف
+                    ConvertWordToSpecifiedFormat(Path, Path2, Word.WdSaveFormat.wdFormatPDF);
+                }
+                filePath = Path2;
+                fn = "file1.pdf";
+                tfn = "application/pdf";
+            }
+            else if (spfilePath[1] == "txt")
+            {
+                fn = "file1.txt";
+                tfn = "text/txt";
+            }
+            else if (spfilePath[1] == "xls" || spfilePath[1] == "xlsx")
+            {
+                fn = "file1.xlsx";
+                tfn = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet/xlsx";
+            }
+            else if (spfilePath[1] == "png")
+            {
+                fn = "file1.png";
+                tfn = "image/png";
+            }
+            else
+            {
+                fn = "file1.jpg";
+                tfn = "image/jpeg";
+            }//کتابخونه ای برای تحلیل و ساخت هدر 
+            //این کتابخونه خودش میاد رشته رو میشکنه، پارامترها رو جدا میکنه، مقادیر رو استخراج میشکنه خطای احتمالی رو مدیریت میکنه  برای همین ما ازش یه آبجکت میسازیم
+            System.Net.Mime.ContentDisposition cd = new System.Net.Mime.ContentDisposition
+            {// برای اینکه مرورگر یا سرور فاصله، علامت یا کارکتر خاص رو بتونه بفهمه و..از URL Encoder
+                //ابزار ساده و استاندارد برای تبدیل رشته ها به شکل امن و قابل استفاده در URL است
+                FileName = System.Net.WebUtility.UrlEncode(fn),
+                //نمایش بده اما دانلود نکن نگه دار فعلا 
+                Inline = true
+                
+            };
+            //این هدر به مروگر می گوید فایل را نمایش بده یا دانلود کن نام فایل چی باشه رفتار فایل چی باشه 
+            Response.Headers.Add("Content-Disposition", cd.ToString());
+
+            //filePath مسیر کامل فایل روی سرور
+            //FileMode.Open فایل باید وجود داشته باشد و فقط باز کن 
+            //FileAccess.Read فقط اجازه خواندن فایل را دارم
+            //FileShare.Read اگر برنامه های دیگه هم خواستند این فایل رو بخونند اجازه بده 
+            return File(System.IO.File.Open(filePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read), tfn);
+        }
+
+        private static void ConvertWordToSpecifiedFormat(object input,object output,object format)
+        {
+            //ساختن یک شی از Word.application
+            Word._Application application = new Word.Application();
+            //Word مخفی کردن پنجره
+            application.Visible = false;
+            //گاهاً ممکن فایل ورد ما مورد اختیاری داشته باشه اما سی شارپ قبول نکن با وجود missing  میشه هر موردی که از  word  میخوایم رو مقدار دهی کنیم اگر نباشه باید برای هر پارامتر یک مقدار بسازیم
+            object missing = System.Reflection.Missing.Value;
+            //تعیین اینکه ورد هنگام باز کردن فایل قابل مشاهده باشد
+            object isVisible = true;
+            object readOnly = false;//تعیین اینکه فایل فقط خواندنی باشد یا نه 
+            //دونه به دونه مواردی که بابت باز کردن باید بدیم:
+            //FileName مسیر فایل  که از ورودی گرفته میشه input
+            //ConfirmConversions اگر ورد نیاز به تغییر فرمت داشت از کاربر بپرس که ما اینجا missing گذاشتیم
+            //ReadOnly فایل فقط خواندنی باشیا قابل ویرایش که ما گفتیم فقط خواندنی باشه
+            //AddToRecentSiles فایل در لیست اضافه بشه ؟ که ما گفتیم 
+            //PasswordDocumentاگر فایل رمز دارد، رمز باز کردن سند که ما گذاشتیم missing 
+            //PasswordTemplate  رمز قالب اگر وجود داشت که ما گذاشتیم missing
+            //Revert اگر فایل باز بود نسخه جدید بارگذاری بشه ؟ که ما گذاشتیم missing
+            //WritePasswordDocument رمز لازم برای نوشتن روی سند 
+            //WritePasswordTemplate رمز لازم برای نوشتن قالب
+            //Format فرمت فایل ورودی اگر نتونست تشخیص بده ورده
+            //Encoding نوع علامت، ... برای فایل های متنی 
+            //Visible آیا word سند را قابل مشاهده باز کند که توی کد گفتیم با توجه به isvisible
+            //OpenAndRepair  اگر فایل خراب بود تلاش کنه تعمیر کنه ؟ 
+            //DocumentDirection جهت نوشتار سند چپ به راست راست به چپ ..
+            //NoEncodingDialog اگر Encoding  نامشخص بود پنجره انتخاب Encoding نشان داده بشه ؟
+            //XMLTransform اگر فایل xml  بود یک xslt روی اون اعمال کنه ؟
+            // حالا این همه ما missing گذاشتیم که یعنی اون قسمت رو رها کن چشم پوشی کن ...بدون خطا داشتن میتونیم اجرا کنیم 
+            Word._Document document = application.Documents.Open(ref input, ref missing, ref readOnly, ref missing, ref missing, ref missing, ref missing,
+                                   ref missing, ref missing, ref missing, ref missing, ref isVisible, ref missing, ref missing, ref missing, ref missing);
+            //فعال بشه
+            document.Activate();
+            //ذخیره بشه
+            //FileName  مسیر و نام فایل که از ورودی با عنوان output  میگیریم
+            //FileFormat  فرمت ذخیره سازی اون رو هم از ورودی میگیریم  همون پارمتری که تبدیل ورود به پی دی اف رو انجام میداد
+            //LockComments اگر true  باشه سند فقط برای گذاشتن کامنت قابل استفاده هستنش یعنی سند را قفل میکند و اجازه ویرایش نمی دهد
+            //Password  رمز لازم برای باز کردن سند بعد از ذخیره اگر سند رو رمزدار ذخیره می کنی، اینجا رمز رو باید وارد کنی
+            //AddToRecentFiles اگر true  باشه فایل در لیست Recent Files  ورود اضافه میشه.
+            //WritePassword  رمز لازم برای ذخیره کردن تغییرات در آینده یعنی میشه سند رو باز کرد اما برای تغییرات باید رمز داد 
+            //ReadOnlyRecommeneded  اگر true  باشه  word  هنگام باز کردن سند پیشنهاد می دهد که سند رو read-only  باز کنید فقط یک پیشنهاد اجبار نیست
+            //EmbedTrueFonts اگر true باشه فونت ها هم همراه فایل روی سیستم شخص میره تا مشکل باز کردن فایل رو نداشته باشه
+            //SaveNativePictureFormat  اگر تصاویر سند در فرمت های غیر ویندوز باشه اون رو به فرمت  native  ویندوز وبندوز تبدیل کن
+            //SaveFormsData اگر سند یک فرم باشه، فقط داده های فرم رو ذخیره می کنه این برای ورد  کاربرد داره
+            //SaveAsAOCELetter  برای ذخیره سندهایی که نامه AOCE  دارند تقریبا هیچ کس از این استفاده نمیکنه 
+            //Encoding برای ذخیره فایل های متنی txt,html,xml که باید نوعش مشخص بشه  utf-8  یا  unicode
+            //InsertLineBreaks  اگر سند را به صورت متن ذخیره می کنی، در انتهای هر خط یک  line break  اضافه می کنه این هم فقط برای فرمت txt   کاربرد داره
+            //AllowSubstitutions اگر سند را به صورت text  ذخیره میکنی، اجازه میدهد ورد برخی کاراکتر ها رو با مشابهشون جایگزین کن برای جلوگیری از کاراکتر های ناشناخته
+            //LineEnding  نوع پایان خط در فایل های متنی را مشخص می کنه
+                //ویندوز: CRLF  مک:  CR  یونیکس :LF  برای ورو و پی دی اف کاربرد نداره
+            //AddBiDiMarks اگر  true  باشه کاراکترهای کنترل جهت نوشتار مشخص میکنه فارسی یا عربی بود از سمت راست به چپ و...
+            document.SaveAs(ref output, ref format, ref missing, ref missing, ref missing, ref missing, ref missing, ref missing,
+                            ref missing, ref missing, ref missing, ref missing, ref missing, ref missing, ref missing, ref missing);
+            //این خط سهتا پارامتر مهم داره: ذخیره کردن تغییرات، نوع فرمت ذخیره و ارسال سند به دیگران
+            //SaveChanges مشخص کننده ورود قبل از خروج تغییرات سندهای باز را ذخیره کند یا خیر مقادیر:
+              //wbSaveChanges  همه تغییرات را ذخیره کن
+              //wbDoNotSaveChanges هیچ چیزی ذخیره نکن
+              //wbPromptToSaveChanges  از کاربر سوال بپرس
+              //وقتی  missing  میزاریم یعنی خودش باید تصمیم بگیره ورد که ذخیره کنه یا نه
+            //OriginalFormat اگر سندی فرمت اصلی اش ورد نباشد ورد باید چه فرمتی ذخیره کند؟ مقادیرش:
+              //wbOriginalDocumentFormat همان فرمت اصلی
+              //wbWordDocument تیدل به ورد
+              //wbPromptUser  از کاربر سوال بپرس
+            //RouteDocument  اگر سند یک  routing slip  داشته باشه مشخص می کنه سند قبل از خروجی به گیرنده بعدی ارسال شود یا نه
+            application.Quit(ref missing, ref missing, ref missing);
+
+        }
+
+
+        [HttpPost]
+        public IActionResult UpdateStatus(int id,int status)
+        {//متغیری برای فهمیدن تغییر وضعیت
+            bool is_change_status = false;
+            //یک لیسست برای ذخیره پیام ها یا لاگ تغییرات
+            List<string> change = new List<string>();
+            //اطلاعات کاربر فعلی میگیره با استفاده از اون شناسش
+            var UserInfo = _context.UsersProperties.FromSql("select * from dbo.AspNetUsers with(nolock) where ID={0}",User.FindFirstValue(ClaimTypes.NameIdentifier)).First();
+            //گرفتن رکورد موردنظر
+            var item = _context.TM_All_Comunicate_With_Therapist.FirstOrDefault(p => p.ACWT_Id == id);
+            if (item.ACWT_Status != status)//بررسی اینکه وضعیت تغییر کرده یا نه
+            {// sf  از دیتابیس میاد 
+                //st  از ویو میاد 
+                string sf = "", st = "";
+                if (item.ACWT_Status == 1)
+                    sf = "ثبت اولیه";
+                else if (item.ACWT_Status == 2)
+                    sf = "در حال بررسی";
+                else if (item.ACWT_Status == 3)
+                    sf = "انجام شد";
+
+
+                if (status == 1)
+                    st = "ثبت اولیه";
+                else if (status == 2)
+                    st = "در حال بررسی";
+                else if (status == 3)
+                    st = "انجام شد";
+                change.Add("وضعیت از" + sf + " به " + st);
+                is_change_status = true;
+            }
+            if (change.Count < 0)
+            {
+                string ch = "";
+                for (int j = 0; j < change.Count; ++j)
+                {
+
+                    if (j == 0)
+                        ch += change[0];
+                    else
+                        ch += " , " + change[j];
+
+                }
+                //گرفتن نام Area  از  Route چون فرم و صفحات داخل این مسیر هستند
+                var areaName = string.Empty;
+                object area = null;
+                if (RouteData.Values.TryGetValue("area", out area))
+                {
+                    areaName = area.ToString();
+                }
+                //گرفتن کد فرمبرای ثبت تاریخچه تغییر وضعیت لاگ و گزارش
+                var Form_Code = _repository.Get_Form_Code(this.GetType().Name, areaName, 0);
+                //ساختن متن گزارش
+                string Comment = "در تاریخ " + ConvertMiladiToShamsi(DateTime.Now, "yyyy/MM/dd") + " ساعت " + ConvertMiladiToShamsi(DateTime.Now, "h:mm:ss") + " " + ConvertMiladiToShamsi(DateTime.Now, " tt") + "   توسط کاربر  " + UserInfo.FirstName + " " + UserInfo.LastName + "  فیلدهای  " + ch + " تغییر یافت ";
+                //ثبت تغییر وضعیت اگر تغییر کرده بود 
+                if (is_change_status == true)
+                    _repository.ChangeStatus(Form_Code, id, User.FindFirstValue(ClaimTypes.NameIdentifier), item.ACWT_Status, status);
+                //ثبت تاریخچه کلی 
+                _repository.Insert_AllHistory(Form_Code, Comment, id, User.FindFirstValue(ClaimTypes.NameIdentifier));
+            
+
+            }
+            //تغییر وضعیت در دیتابیس 
+            _context.Database.ExecuteSqlCommand(
+                "UPDATE TM_All_Comunicate_With_Therapist SET ACWT_Status = {0} WHERE ACWT_Id = {1}",
+                status, id);
+            return Ok();//خروجی موفق
+
+        }
+
+
+        [Authorize(Policy = ConstantPolicies.DynamicPermission)]
+        [DisplayName(" خروجی اکسل صحبتها و تماس ها با روانشناس")]
+        //گرفتن فیلترهای ورودی
+        public IActionResult Export(
+            string ACWT_Id = "",//شناسه
+               int ACWT_Communicate_Type = -1,//نوع تماس
+               string ACWT_Part_Name = "",//نام بخش
+               string ACWT_Title = "",//عنوان
+               string ACWT_Desc = "",//توضیحات
+               string ACWT_Action_Taken = "",//اقدامات انجام شده
+               string ACWT_HR_Answer = "",// پاسخ منابع انسانی
+               int ACWT_Security = -1,//نوع محرمانگی
+               string ACWT_Managment_Note = "",//یادداشت مدیریت
+               string ACWT_Creator_FullName = "",//نام ایجاد کننده
+               string ACWT_Contact_FullName = "",//نام تماس گیرنده
+               int ACWT_Status = -1,//وضعیت
+               string PublishDate = "",//تاریخ انتشار
+               string PublishDate_2 = ""//تاریخ پایان
+            )
+        {
+            string SendSearchDate = "";//تبدیل تاریخ برای تاریخ شروع
+            if (!(PublishDate == "" || PublishDate == null))
+            {
+                PersianDateTime MyPublichDate =PersianDateTime.Parse(PublishDate);
+                DateTime MySearchDate;
+                MySearchDate = MyPublichDate.ToDateTime();
+                SendSearchDate = MySearchDate.ToShortDateString();
+
+            }
+
+            string SendSearchDate2 = "";//تبدیل تاریخ برای تاریخ پایان
+            if (!(PublishDate_2 == "" || PublishDate_2 == null))
+            {
+                PersianDateTime MyPublichDate2 = PersianDateTime.Parse(PublishDate);
+                DateTime MySearchDate2;
+                MySearchDate2 = MyPublichDate2.ToDateTime();
+                SendSearchDate2 = MySearchDate2.ToShortDateString();
+
+            }
+            var Current_User_Id = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            bool CanViewAll =
+                Current_User_Id == "77ff95c8-7703-4725-9b6b-f0667fc4a116" ||  //فلاحی
+                Current_User_Id == "8d8f4141-a3ed-44a6-963c-b32d757f0459" ||   //ذوالقدر
+                Current_User_Id == "418c7472-9724-4622-a84d-f911a0c5fa64" ||  //مهندس
+                Current_User_Id == "8a6961fa-6bd9-4857-93f6-aeab69fe4e89"; //واعظی 
+            List<TM_All_Comunicate_With_Therapist_ViewModel> ViewModel = new List<TM_All_Comunicate_With_Therapist_ViewModel>();
+            string MyQuery = " SELECT" +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Id, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Contact_User_Id_Fk, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Part_Name, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Title, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Desc, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Action_Taken, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_HR_Answer, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Security, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Managment_Note, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Status, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_Created_Date, " +
+                             " TM_All_Comunicate_With_Therapist.ACWT_IsDeleted, " +
+                             " (usr.FirstName + N' ' + usr.LastName) AS ACWT_Creator_FullName, " +
+                             " (usr2.FirstName + N' ' + usr2.LastName) AS ACWT_Contact_FullName " +
+                             " FROM  dbo.TM_All_Comunicate_With_Therapist WITH (NOLOCK) " +
+                             " LEFT JOIN dbo.AspNetUsers usr WITH (NOLOCK) ON dbo.TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk = usr.Id " +
+                             " LEFT JOIN dbo.AspNetUsers usr2 WITH (NOLOCK) ON dbo.TM_All_Comunicate_With_Therapist.ACWT_Contact_User_Id_Fk = usr2.Id " +
+                             " WHERE 1 = 1 ";
+            string where = "";
+            var sqlParams = new List<object>();
+
+            if (!CanViewAll)//اگر شناسه یکسان نبود 
+            {//اونی که شناسش اینه
+                MyQuery += " AND TM_All_Comunicate_With_Therapist.ACWT_Creator_User_Id_Fk = @CurrentUserId ";
+                //با استفاده از sqlparameter مقدار کاربر به صورت امن وارد کوئری میشه و از sql injection جلوگیری میشه
+                sqlParams.Add(new SqlParameter("@CurrentUserId", Current_User_Id));
+            }
+            //چک کردن خالی یا پر بودن فیلترها
+            if ((ACWT_Id != "") && (ACWT_Id != null))
+            {//موقعی که ببینه خالی نیست؛ میره دنبال اون مقدار و میریزه توی متغیر ما
+                MyQuery = MyQuery + " and (dbo.TM_All_Comunicate_With_Therapist.ACWT_Id =" + ACWT_Id + ")";
+            }
+
+            if (ACWT_Communicate_Type != -1)
+            {
+                MyQuery = MyQuery + " and  TM_All_Comunicate_With_Therapist.ACWT_Communicate_Type=" + ACWT_Communicate_Type;
+            }
+
+
+            if (ACWT_Security != -1)
+            {
+                MyQuery = MyQuery + " and  TM_All_Comunicate_With_Therapist.ACWT_Security=" + ACWT_Security;
+            }
+
+            if (ACWT_Status != -1)
+            {
+                MyQuery = MyQuery + " and  TM_All_Comunicate_With_Therapist.ACWT_Status=" + ACWT_Status;
+            }
+            if ((ACWT_Part_Name != "") && (ACWT_Part_Name != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Part_Name))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Part_Name);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Part_Name LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+
+            if ((ACWT_Title != "") && (ACWT_Title != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Title))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Title);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Title LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Desc != "") && (ACWT_Desc != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Desc))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Desc);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Desc LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Action_Taken != "") && (ACWT_Action_Taken != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Action_Taken))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Action_Taken);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Action_Taken LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_HR_Answer != "") && (ACWT_HR_Answer != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Title))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Title);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_HR_Answer LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Managment_Note != "") && (ACWT_Managment_Note != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Managment_Note))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Managment_Note);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(dbo.TM_All_Comunicate_With_Therapist.ACWT_Managment_Note LIKE N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+
+            if ((ACWT_Contact_FullName != "") && (ACWT_Contact_FullName != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Contact_FullName))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Contact_FullName);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(usr2.FirstName LIKE N'%{term}%' or usr2.LastName like N'%{term}%')");
+                where += $"AND {string.Join(" AND ", conditions)}";
+            }
+
+            if ((ACWT_Creator_FullName != "") && (ACWT_Creator_FullName != null))
+            {
+                if (string.IsNullOrWhiteSpace(ACWT_Creator_FullName))
+                    where += "";
+                var terms = ParsePlusQuery(ACWT_Creator_FullName);
+                if (!terms.Any())
+                    where += "";
+                var conditions = terms.Select(term => $"(usr.FirstName LIKE N'%{term}%' or usr.LastName like N'%{term}%')");
+                where += $"AND {string.Join("AND",conditions)}";
+            }
+
+            if (SendSearchDate != "")
+            {
+                MyQuery = MyQuery + " and  CAST(dbo.TM_All_Comunicate_With_Therapist.ACWT_Created_Date as DATE)  >='" + SendSearchDate + "' ";
+            }
+            if (SendSearchDate2 != "")
+            {
+                MyQuery = MyQuery + " and  CAST(dbo.TM_All_Comunicate_With_Therapist.ACWT_Created_Date as DATE)  <='" + SendSearchDate2 + "' ";
+            }
+
+            MyQuery += " AND dbo.TM_All_Comunicate_With_Therapist.ACWT_IsDeleted = 0 ";
+
+            MyQuery += where;
+            //گرفتن رکوردها از دیتابیس
+            var MySamplesLists = _context.TM_All_Comunicate_With_Therapist_ViewModel.FromSql(MyQuery,sqlParams.ToArray()).ToList();
+
+            DataTable dt = new DataTable("Grid");//using System.Data;
+            //تعیین عنوان و ترتیب 14 ستون
+            dt.Columns.AddRange(new DataColumn[14] {
+                                                    new DataColumn("شناسه"),
+                                                    new DataColumn("ثبت کننده"),
+                                                    new DataColumn("تاریخ ثبت (شمسی) "),
+                                                    new DataColumn("تاریخ ثبت (میلادی) "),
+                                                    new DataColumn("نام واحد"),
+                                                    new DataColumn("نام تماس گیرنده"),
+                                                    new DataColumn("موضوع "),
+                                                    new DataColumn("توضیحات"),
+                                                    new DataColumn("اقدامات انجام شده"),
+                                                    new DataColumn("پاسخ منابع انسانی"),
+                                                    new DataColumn("نظر مدیریت"),
+                                                    new DataColumn("نوع گفتگو"),
+                                                    new DataColumn("عادی / محرمانه"),
+                                                    new DataColumn("وضعیت")
+            });
+            //مقادیری که بالاتر با کوئری گرفتیم ریختیم توی متغیر  MySamplesLists  میایم حالا آیتم به آیتم میریزیم توی ستون مرتبط
+            foreach (var item in MySamplesLists)
+            {
+                string ACWT_Created_Date_Shamsi = "";
+                if (item.ACWT_Created_Date != null)
+                    ACWT_Created_Date_Shamsi = ConvertMiladiToShamsi(item.ACWT_Created_Date,"yyyy/MM/dd");
+
+                string Type = "";
+                if (item.ACWT_Communicate_Type == 0)
+                    Type = "حضوری";
+                else if (item.ACWT_Communicate_Type == 1)
+                {
+                    Type = "تلفنی";
+                }
+                else if (item.ACWT_Communicate_Type == 2)
+                {
+                    Type = "پیام";
+                }
+
+                string status = "";
+                if (item.ACWT_Status == 1)
+                {
+                    status = "ثبت اولیه";
+                }
+                else if (item.ACWT_Status == 2)
+                {
+                    status = "در حال بررسی";
+                }
+                else if (item.ACWT_Status == 3)
+                {
+                    status = "انجام شد";
+                }
+
+                string Security = "";
+                if (item.ACWT_Security == false)
+                {
+                    Security = "عادی";
+                }
+                else if (item.ACWT_Security == true)
+                {
+                    Security = "محرمانه";
+                }
+                 //آماده سازی و چیدن مقدار هر ردیف
+                dt.Rows.Add(
+
+                                   item.ACWT_Id,
+                                   item.ACWT_Creator_FullName,
+                                   item.ACWT_Created_Date,
+                                   ACWT_Created_Date_Shamsi,
+                                   item.ACWT_Part_Name,
+                                   item.ACWT_Contact_FullName,
+                                   item.ACWT_Title,
+                                   item.ACWT_Desc,
+                                   item.ACWT_Action_Taken,
+                                   item.ACWT_HR_Answer,
+                                   item.ACWT_Managment_Note,
+                                   Type,
+                                   Security,
+                                   status
+                                   );
+
+
+            }
+            //ساخت شیت و برگرداندن فایل
+            using (XLWorkbook wb = new XLWorkbook())//using ClosedXML.Excel;
+            {
+                wb.Worksheets.Add(dt);
+                using (MemoryStream stream = new MemoryStream())
+                {
+                    wb.SaveAs(stream);
+                    return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Grid.xlsx");
+
+                }
+
+
+            }
+     
+        }
+
+        [Authorize(Policy = ConstantPolicies.DynamicPermission)]
+        [DisplayName("حذف فایل پیوست شده صحبت ها و تماس ها با روانشناس ")]
+        public IActionResult DeleteFile(int Id)
+        {
+            var sql_22= @"update [TM_Comunicate_With_Therapist_Attachments]set Att_IsDeleted=@Att_IsDeleted where Att_Id=@Att_Id";
+            _context.Database.ExecuteSqlCommand(
+                sql_22,
+                new SqlParameter("@Att_IsDeleted",true),
+                new SqlParameter("@Att_Id", Id)
+                );
+            return Json("1");
+        }
+    }
+}
